@@ -105,12 +105,14 @@ describe("sign-in flow", () => {
 
   it("turns backend errors into our error shape without exposing server text", async () => {
     const { matchLive } = await load();
-    replies["POST /login"] = { status: 401, body: { error: { code: 401, message: ["Invalid credentials"] } } };
+    replies["POST /login"] = { status: 404, body: { error: { code: 404, message: ["The truth is out there"] } } };
     await expect(matchLive("POST", "/auth/login")!({ body: {} })).rejects.toMatchObject({
       status: 401,
-      code: "UNAUTHENTICATED",
-      message: "Invalid credentials",
+      code: "INVALID_CREDENTIALS",
+      message: "That email and password don't match. Check them and try again.",
     });
+    replies["POST /login"] = { status: 400, body: { error: { code: 400, message: ["email must be an email"] } } };
+    await expect(matchLive("POST", "/auth/login")!({ body: {} })).rejects.toMatchObject({ code: "VALIDATION_FAILED", message: "email must be an email" });
     replies["POST /login"] = { status: 500, body: { error: { code: 500, message: ["Houston, we have a problem."] } } };
     await expect(matchLive("POST", "/auth/login")!({ body: {} })).rejects.toMatchObject({
       code: "SERVER_ERROR",
