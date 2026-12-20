@@ -71,9 +71,10 @@ async function parse<T>(res: Response): Promise<Envelope<T>> {
 export function toApiError(status: number, body: unknown): ApiError {
   const err = (body as { error?: { message?: unknown; name?: string } } | undefined)?.error;
   const raw = Array.isArray(err?.message) ? err.message.filter((m): m is string => typeof m === "string") : [];
-  // Their 500s say "Houston, we have a problem." Not something to show a learner.
-  const message =
-    status >= 500 || raw.length === 0 ? fallbackMessage(status) : raw.join(" ");
+  // Only validation and conflict messages describe the problem. Their 401, 404 and 500 texts are
+  // jokes ("The truth is out there", "Houston, we have a problem."), not something to show.
+  const useTheirs = (status === 400 || status === 409 || status === 422 || status === 429) && raw.length > 0;
+  const message = useTheirs ? raw.join(" ") : fallbackMessage(status);
   return new ApiError(status, { code: codeFor(status), message });
 }
 

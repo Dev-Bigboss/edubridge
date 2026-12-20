@@ -52,7 +52,7 @@ export function LoginForm() {
           {!challengeId && (
             <AuthFooterLink prompt={t("login.noAccount")} href="/register" label={t("login.createAccount")} />
           )}
-          {MOCKING && !challengeId && <DemoAccounts onDone={finish} />}
+          {MOCKING && !EMAIL_CODES && !challengeId && <DemoAccounts onDone={finish} />}
         </>
       }
     >
