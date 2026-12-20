@@ -18,6 +18,9 @@ export type BackendPricing = {
   currency: string;
   unit: string;
   isFree?: boolean;
+  source?: string;
+  ruleId?: string | null;
+  effectiveDate?: string;
 };
 
 export type BackendTraining = {
@@ -192,6 +195,7 @@ export function toDetail(t: BackendTraining, cohorts: BackendCohort[]) {
     ...toCard(t, next),
     description: t.description,
     details: Object.entries(t.metadata ?? {})
+      .filter(([k]) => !k.startsWith("_"))
       .filter(([, v]) => typeof v === "string" ? v.trim() !== "" : Array.isArray(v) && v.length > 0)
       .map(([key, value]) => ({
         key,

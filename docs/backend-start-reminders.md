@@ -19,7 +19,7 @@ Tick items off, or move them into the backend guide once they're handled.
 
 Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `enrolments` and `notifications` need sign-in, so switch them on together with `auth`.
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `enrolments`, `notifications` and `admin` need sign-in, so switch them on together with `auth`.
 
 - [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
@@ -34,6 +34,13 @@ with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities
 - [ ] Enrolments have no price or payment yet: My trainings shows "Enrolled on" and no receipt link until payments exist.
 - [ ] No getting-ready checklist (ONB-5) on enrolments; the card hides it.
 - [ ] Notifications: no unread-count endpoint (we count unread in-app items, max 100 per call); type list is smaller than ours; ask for an in-app `link` in `metadata`.
+- [ ] Admin gaps (the app says "isn't available yet"): unpublish a training, edit a format, suspend/reactivate/reset access/impersonate a user, cohort minimum enrolment, changing a cohort's weekly pattern after creation.
+- [ ] Training summary is stored in `metadata._summary`; ask for a real `summary` field. Duration is required by the backend, so "open-ended" saves as 1 hour.
+- [ ] Category fields are saved as `metadataConfig.fields` (our array). Older categories use `{ fields: { key: type } }`; agree one format.
+- [ ] Cohort recurrence `daysOfWeek`: we send 0 = Sunday to 6 = Saturday. Confirm.
+- [ ] Formats have no pricing units; we assume Cohort = per seat, One-on-one = per hour or per session.
+- [ ] Admin user list, instructor list and pricing rules load up to 100 and filter in the browser. User detail has no enrolment stats, payments or audit history yet.
+- [ ] Instructor documents are URLs, not our scanned uploads, so they don't show in the application review yet.
 - [ ] `.env` has `NEXT_PUBLIC_API_BASE_URL=https://edu-bridge.waheedianho.codes/` with no `/api/v1`.
   The contracts and `.env.example` use the `/api/v1` base path; confirm which the backend serves.
 - [ ] Zoom account: cloud recording with audio transcription turned on, or there are no transcripts (REC-4).

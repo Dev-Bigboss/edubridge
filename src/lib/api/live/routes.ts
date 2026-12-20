@@ -1,8 +1,26 @@
 import { ApiError } from "@/lib/api/client-error";
 import { BACKEND_URL, backend, refresh } from "./backend";
+import {
+  isCategoryRule,
+  roleOf,
+  toAdminTraining,
+  toAdminUserRow,
+  toCategory,
+  toCategoryBody,
+  toOnboardingSections,
+  toPricingRule,
+  toRuleBody,
+  toTrainingBody,
+  type BackendCategory,
+  type BackendRule,
+  type BackendUser,
+} from "./admin";
+import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
+import type { NewPricingRule } from "@/lib/api/schemas/pricing";
+import type { CohortInput } from "@/lib/api/schemas/cohort";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
-import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, type BackendCohort, type BackendTraining } from "./trainings";
+import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, toPrice, type BackendCohort, type BackendPricing, type BackendTraining } from "./trainings";
 import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, type SessionHints } from "./tokens";
 
 /**
@@ -181,24 +199,13 @@ on("auth", "POST", "/auth/password/forgot", async (_, { body }) => {
 
 /* --------------------------------- catalog -------------------------------- */
 
-type BackendCategory = { id: string; name: string; description: string | null; active: boolean };
 type BackendModality = { id: string; code: string; name: string; active: boolean };
 
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
-on("catalog", "GET", "/catalog/categories", async (_, { signal }) => {
+on("catalog", "GET", "/catalog/categories", async (_, { query = {}, signal }) => {
   const { data } = await backend<BackendCategory[]>("/categories", { signal, auth: false });
-  return {
-    items: data.map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: slugify(c.name),
-      description: c.description,
-      active: c.active,
-      // The backend's metadataConfig has no agreed shape yet, so no extra fields are shown.
-      metadata_fields: [],
-    })),
-  };
+  const all = data.map(toCategory);
+  // The public route only lists active ones; admins ask for the rest too.
+  return { items: query.include_inactive ? all : all.filter((c) => c.active) };
 });
 
 on("catalog", "GET", "/catalog/modalities", async (_, { signal }) => {
@@ -345,4 +352,269 @@ on("notifications", "POST", "/me/notifications/read-all", async () => {
 on("notifications", "POST", "/me/notifications/{id}/read", async ({ id }) => {
   await backend(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
   return undefined;
+});
+
+/* ---------------------------------- admin ---------------------------------- */
+
+const notYet = (what: string) =>
+  new ApiError(501, { code: "NOT_AVAILABLE", message: `${what} isn't available yet. The EduBridge team is adding it.` });
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+
+// Categories and formats
+
+on("admin", "POST", "/admin/categories", async (_, { body }) => {
+  const { data } = await backend<{ id: string }>("/categories", { method: "POST", body: toCategoryBody(body as Partial<CategoryInput>) });
+  return { category: await categoryById(data.id) };
+});
+
+on("admin", "PATCH", "/admin/categories/{id}", async ({ id }, { body }) => {
+  await backend(`/categories/${encodeURIComponent(id)}`, { method: "PUT", body: toCategoryBody(body as Partial<CategoryInput>) });
+  return { category: await categoryById(id) };
+});
+
+async function categoryById(id: string) {
+  const { data } = await backend<BackendCategory[]>("/categories");
+  const found = data.find((c) => c.id === id);
+  if (!found) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that category." });
+  return toCategory(found);
+}
+
+on("admin", "POST", "/admin/modalities", async (_, { body }) => {
+  const b = body as { code: string; name: string; active?: boolean };
+  await backend("/modalities", { method: "POST", body: { code: b.code, name: b.name, active: b.active ?? true } });
+  const { data } = await backend<{ id: string; code: string; name: string; active: boolean }[]>("/modalities");
+  const m = data.find((x) => x.code === b.code);
+  if (!m) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that format." });
+  return { modality: { id: m.id, code: m.code, name: m.name, active: m.active, pricing_units: (body as { pricing_units?: string[] }).pricing_units ?? ["PER_SEAT"] } };
+});
+
+on("admin", "PATCH", "/admin/modalities/{id}", async () => {
+  throw notYet("Editing a format");
+});
+
+// Trainings
+
+on("admin", "GET", "/admin/trainings", async (_, { query = {}, signal }) => {
+  const { data } = await backend<BackendTraining[]>("/trainings", {
+    query: {
+      limit: 100,
+      status: (query.status as string) || undefined,
+      categoryId: (query.category_id as string) || undefined,
+      modalityId: (query.modality_id as string) || undefined,
+      sort: "createdAt:desc",
+    },
+    signal,
+  });
+  const q = text(query.q);
+  const items = data.map(toAdminTraining).filter((t) => !q || t.title.toLowerCase().includes(q));
+  return { items, next_cursor: null, total: items.length };
+});
+
+async function adminTraining(id: string, signal?: AbortSignal) {
+  const { data } = await backend<BackendTraining>(`/trainings/${encodeURIComponent(id)}`, { signal });
+  return data;
+}
+
+on("admin", "GET", "/admin/trainings/{id}", async ({ id }, { signal }) => ({ training: toAdminTraining(await adminTraining(id, signal)) }));
+
+on("admin", "POST", "/admin/trainings", async (_, { body }) => {
+  const { data } = await backend<{ id: string }>("/trainings", { method: "POST", body: toTrainingBody(body as TrainingInput) });
+  return { training: toAdminTraining(await adminTraining(data.id)) };
+});
+
+on("admin", "PATCH", "/admin/trainings/{id}", async ({ id }, { body }) => {
+  const current = await adminTraining(id);
+  await backend(`/trainings/${encodeURIComponent(id)}`, { method: "PUT", body: toTrainingBody(body as TrainingInput, current.metadata) });
+  return { training: toAdminTraining(await adminTraining(id)) };
+});
+
+on("admin", "POST", "/admin/trainings/{id}/{action}", async ({ id, action }) => {
+  if (action !== "publish" && action !== "archive") throw notYet("Moving a training back to draft");
+  await backend(`/trainings/${encodeURIComponent(id)}/${action}`, { method: "POST" });
+  return { training: toAdminTraining(await adminTraining(id)) };
+});
+
+// Users and approvals
+
+async function allUsers(signal?: AbortSignal, search?: string) {
+  const { data } = await backend<BackendUser[]>("/users", { query: { limit: 100, search: search || undefined }, signal });
+  return data ?? [];
+}
+
+on("admin", "GET", "/admin/instructors", async (_, { signal }) => {
+  const users = await allUsers(signal);
+  return {
+    items: users
+      .filter((u) => roleOf(u) === "INSTRUCTOR" && u.instructorProfile?.approvalStatus === "APPROVED")
+      .map((u) => ({ id: u.id, name: u.name, email: u.email, avatar_url: u.profileImageUrl ?? null, headline: u.instructorProfile?.headline ?? null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+});
+
+on("admin", "GET", "/admin/users", async (_, { query = {}, signal }) => {
+  const rows = (await allUsers(signal)).map(toAdminUserRow);
+  const q = text(query.q);
+  const items = rows
+    .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+    .filter((u) => !query.role || u.role === query.role)
+    .filter((u) => !query.status || u.status === query.status)
+    .filter((u) => !query.approval || u.approval_status === query.approval)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return {
+    items,
+    next_cursor: null,
+    total: items.length,
+    pending_approvals: rows.filter((u) => u.approval_status === "PENDING").length,
+  };
+});
+
+on("admin", "GET", "/admin/users/{id}", async ({ id }, { signal }) => {
+  const { data } = await backend<BackendUser>(`/users/${encodeURIComponent(id)}`, { signal });
+  return {
+    user: toAdminUserRow(data),
+    onboarding: toOnboardingSections(data),
+    // Not on the backend yet.
+    stats: { enrolments: 0, trainings_taught: 0, payments_total: 0 },
+    history: [],
+  };
+});
+
+on("admin", "POST", "/admin/users/{id}/{action}", async ({ id, action }, { body }) => {
+  if (action !== "approve" && action !== "reject") throw notYet("This account action");
+  await backend(`/users/instructors/${encodeURIComponent(id)}/approval`, {
+    method: "PUT",
+    body: { approved: action === "approve", rejectionReason: action === "reject" ? ((body as { reason?: string })?.reason ?? null) : null },
+  });
+  return undefined;
+});
+
+// Pricing
+
+on("admin", "GET", "/admin/pricing/rules", async (_, { signal }) => {
+  const { data } = await backend<BackendRule[]>("/pricing/rules", { query: { limit: 100 }, signal });
+  return { items: data.filter(isCategoryRule).map(toPricingRule) };
+});
+
+on("admin", "POST", "/admin/pricing/rules", async (_, { body }) => {
+  const input = body as NewPricingRule;
+  const { data } = await backend<{ id: string }>("/pricing/rules", { method: "POST", body: toRuleBody(input) });
+  return { rule: { ...input, id: data.id, effective_to: null, created_by: "", created_at: new Date().toISOString() } };
+});
+
+on("catalog", "GET", "/pricing/quote", async (_, { query = {}, signal }) => {
+  const { data } = await backend<BackendPricing>("/pricing/resolve", {
+    query: { trainingId: query.training_id as string, instructorId: (query.instructor_id as string) || undefined },
+    signal,
+  });
+  const price = toPrice(data);
+  return {
+    training_id: query.training_id,
+    instructor_id: data.instructorId ?? null,
+    amount: price?.amount ?? 0,
+    currency: price?.currency ?? "USD",
+    unit: price?.unit ?? "PER_SEAT",
+    // Their category rule and pilot promotion both count as "the rule" for us.
+    source: data.source === "TRAINING_OVERRIDE" || data.source === "INSTRUCTOR_RATE" ? data.source : "RULE",
+    rule_id: data.ruleId ?? null,
+    at: data.effectiveDate ?? new Date().toISOString(),
+  };
+});
+
+// Cohorts
+
+/** Our weekdays to the backend's 0-6 (Sunday first, as JavaScript counts). */
+const DAY_NUMBER: Record<string, number> = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+
+const COHORT_STATUS: Record<string, string> = {
+  open: "OPEN",
+  close: "CLOSED",
+  start: "IN_PROGRESS",
+  complete: "COMPLETED",
+  cancel: "CANCELLED",
+};
+
+type CohortWithTraining = BackendCohort & { training?: BackendTraining };
+
+async function adminCohort(id: string, signal?: AbortSignal) {
+  const { data } = await backend<CohortWithTraining>(`/cohorts/${encodeURIComponent(id)}`, { signal });
+  const training = data.training ?? (await adminTraining(data.trainingId, signal));
+  return toAdminCohort(data, training);
+}
+
+function toAdminCohort(c: BackendCohort, t: BackendTraining) {
+  const { instructor, ...cohort } = toPublicCohort(c, t);
+  delete (cohort as { price?: unknown }).price;
+  return {
+    ...cohort,
+    // Admins see every status, including the ones learners don't.
+    status: c.status as "OPEN",
+    training_id: t.id,
+    training_title: t.title,
+    instructor_name: instructor.name,
+  };
+}
+
+on("admin", "GET", "/admin/cohorts", async (_, { query = {}, signal }) => {
+  const { data } = await backend<CohortWithTraining[]>("/cohorts", {
+    query: { limit: 100, trainingId: (query.training_id as string) || undefined, status: (query.status as string) || undefined },
+    signal,
+  });
+  const trainings = new Map<string, BackendTraining>();
+  const items = [];
+  for (const c of data ?? []) {
+    const t = c.training ?? trainings.get(c.trainingId) ?? (await adminTraining(c.trainingId, signal));
+    trainings.set(t.id, t);
+    items.push(toAdminCohort(c, t));
+  }
+  return { items: items.sort((a, b) => a.start_date.localeCompare(b.start_date)) };
+});
+
+on("admin", "POST", "/admin/cohorts", async (_, { body }) => {
+  const b = body as CohortInput;
+  const { data } = await backend<{ id: string }>("/cohorts", {
+    method: "POST",
+    body: {
+      trainingId: b.training_id,
+      name: b.name,
+      startDate: b.start_date,
+      endDate: b.end_date,
+      enrolmentDeadline: b.enrolment_deadline,
+      capacity: b.capacity,
+      status: "DRAFT",
+      designatedPricingInstructorId: b.instructor_id,
+      recurrence: {
+        daysOfWeek: b.schedule.weekdays.map((d) => DAY_NUMBER[d]),
+        startTime: b.schedule.start_time,
+        durationMinutes: b.schedule.duration_min,
+        timezone: b.schedule.timezone,
+        titlePrefix: b.name,
+      },
+    },
+  });
+  return { cohort: await adminCohort(data.id) };
+});
+
+on("admin", "PATCH", "/admin/cohorts/{id}", async ({ id }, { body }) => {
+  const b = body as Partial<CohortInput>;
+  await backend(`/cohorts/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    // The backend can't change the weekly pattern after creation; dates and seats it can.
+    body: {
+      ...(b.name !== undefined && { name: b.name }),
+      ...(b.start_date !== undefined && { startDate: b.start_date }),
+      ...(b.end_date !== undefined && { endDate: b.end_date }),
+      ...(b.enrolment_deadline !== undefined && { enrolmentDeadline: b.enrolment_deadline }),
+      ...(b.capacity !== undefined && { capacity: b.capacity }),
+      ...(b.instructor_id !== undefined && { designatedPricingInstructorId: b.instructor_id }),
+    },
+  });
+  return { cohort: await adminCohort(id) };
+});
+
+on("admin", "POST", "/admin/cohorts/{id}/{action}", async ({ id, action }) => {
+  const status = COHORT_STATUS[action];
+  if (!status) throw notYet("That cohort action");
+  await backend(`/cohorts/${encodeURIComponent(id)}`, { method: "PUT", body: { status } });
+  return { cohort: await adminCohort(id) };
 });
