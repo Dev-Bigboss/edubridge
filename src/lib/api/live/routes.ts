@@ -1,5 +1,8 @@
 import { ApiError } from "@/lib/api/client-error";
 import { BACKEND_URL, backend, refresh } from "./backend";
+import { searchCatalog } from "@/lib/domain/catalog";
+import type { CatalogSort } from "@/lib/api/schemas/catalog";
+import { toCard, toDetail, toPublicCohort, visibleCohorts, type BackendCohort, type BackendTraining } from "./trainings";
 import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, type SessionHints } from "./tokens";
 
 /**
@@ -210,4 +213,66 @@ on("catalog", "GET", "/catalog/modalities", async (_, { signal }) => {
       pricing_units: m.code === "ONE_ON_ONE" ? ["PER_HOUR", "PER_SESSION"] : ["PER_SEAT"],
     })),
   };
+});
+
+/* -------------------------------- trainings -------------------------------- */
+
+const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
+
+/**
+ * The catalogue is small, so we load every published training and filter and sort here with the
+ * same code the demo uses. Move filters to the backend's query params when it grows.
+ */
+on("catalog", "GET", "/catalog/trainings", async (_, { query = {}, signal }) => {
+  const { data } = await backend<BackendTraining[]>("/trainings/catalog", { query: { limit: 100 }, signal, auth: false });
+  const cards = data.filter((t) => t.status === "PUBLISHED").map((t) => toCard(t));
+  const items = searchCatalog(cards, {
+    q: (query.q as string) || undefined,
+    category: (query.category as string) || undefined,
+    modality: (query.modality as string) || undefined,
+    language: (query.language as string) || undefined,
+    instructor: (query.instructor as string) || undefined,
+    price_min: num(query.price_min),
+    price_max: num(query.price_max),
+    sort: (query.sort as CatalogSort) || undefined,
+  });
+  const people = new Map(cards.flatMap((c) => c.instructors).map((i) => [i.id, { id: i.id, name: i.name }]));
+  return {
+    items,
+    next_cursor: null,
+    total: items.length,
+    facets: {
+      instructors: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      languages: [...new Set(cards.map((c) => c.language))].sort(),
+    },
+  };
+});
+
+async function publishedTraining(id: string, signal?: AbortSignal) {
+  const { data } = await backend<BackendTraining>(`/trainings/${encodeURIComponent(id)}`, { signal });
+  if (!data || data.status !== "PUBLISHED") {
+    throw new ApiError(404, {
+      code: "NOT_FOUND",
+      message: "That training isn't in the catalogue. It may have been archived or renamed.",
+    });
+  }
+  return data;
+}
+
+on("catalog", "GET", "/catalog/trainings/{slug}", async ({ slug }, { signal }) => {
+  const training = await publishedTraining(slug, signal);
+  const { data: cohorts } = await backend<BackendCohort[]>("/cohorts", {
+    query: { trainingId: training.id, limit: 50 },
+    signal,
+  });
+  return { training: toDetail(training, cohorts ?? []) };
+});
+
+on("catalog", "GET", "/catalog/cohorts/{id}", async ({ id }, { signal }) => {
+  const { data: cohort } = await backend<BackendCohort>(`/cohorts/${encodeURIComponent(id)}`, { signal });
+  const training = await publishedTraining(cohort.trainingId, signal);
+  if (!visibleCohorts([cohort]).length) {
+    throw new ApiError(404, { code: "NOT_FOUND", message: "That cohort isn't available. It may have been cancelled or removed." });
+  }
+  return { cohort: toPublicCohort(cohort, training), training: toCard(training) };
 });

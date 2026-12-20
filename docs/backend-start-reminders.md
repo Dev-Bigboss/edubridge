@@ -19,13 +19,18 @@ Tick items off, or move them into the backend guide once they're handled.
 
 Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`, `catalog` categories and modalities).
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort).
 
 - [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
 - [ ] No terms/privacy consent on register (ONB-4); `consent_required` is always false for now.
 - [ ] Email verification and password reset use a 6-digit emailed code, not a link: those screens need a code step.
 - [ ] `/users/me` has no role; roles come from the sign-in response. Ask for `roles` and onboarding status on `/users/me`.
+- [ ] Prices: we read `finalPrice: 5000` as cents ($50). Confirm the unit; if it is whole dollars, change `toPrice` in `src/lib/api/live/trainings.ts`.
+- [ ] Trainings have no slug or summary; we link by id and use the first sentence of the description. Ask for both.
+- [ ] `GET /trainings/{id}` and `GET /cohorts` answer without a token but the docs say bearer; confirm they stay public for guests.
+- [ ] Cohorts have dated sessions, not a weekly schedule or timezone; we show the pattern in UTC. Ask for the schedule timezone and `minEnrolment` (COH-5).
+- [ ] Catalogue loads up to 100 trainings and filters in the browser; switch to backend filters before it grows.
 - [ ] `.env` has `NEXT_PUBLIC_API_BASE_URL=https://edu-bridge.waheedianho.codes/` with no `/api/v1`.
   The contracts and `.env.example` use the `/api/v1` base path; confirm which the backend serves.
 - [ ] Zoom account: cloud recording with audio transcription turned on, or there are no transcripts (REC-4).
