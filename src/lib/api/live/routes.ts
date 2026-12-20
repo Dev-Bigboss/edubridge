@@ -145,11 +145,17 @@ async function currentUser(signal?: AbortSignal) {
 on("auth", "GET", "/auth/me", (_, { signal }) => currentUser(signal));
 
 on("auth", "POST", "/auth/login", async (_, { body }) => {
-  const { data } = await backend<Partial<TokenData> & { requires2FA?: boolean; mfaToken?: string }>("/login", {
-    method: "POST",
-    body,
-    auth: false,
-  });
+  let data: Partial<TokenData> & { requires2FA?: boolean; mfaToken?: string };
+  try {
+    ({ data } = await backend<typeof data>("/login", { method: "POST", body, auth: false }));
+  } catch (err) {
+    // Unknown email comes back as 404 and a wrong password as 401. Say the same for both, so
+    // the form doesn't reveal which addresses have accounts.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+      throw new ApiError(401, { code: "INVALID_CREDENTIALS", message: "That email and password don't match. Check them and try again." });
+    }
+    throw err;
+  }
   if (data.accessToken && data.refreshToken) {
     saveSession({ accessToken: data.accessToken, refreshToken: data.refreshToken }, hintsFrom(data as TokenData));
     return { mfa_required: false, ...(await currentUser()) };
