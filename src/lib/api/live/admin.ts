@@ -174,6 +174,7 @@ export type BackendUser = {
     subjects?: string[];
     qualifications?: { qualification: string; awardedBy: string; year: number }[];
     availabilities?: { dayOfWeek: string; startTime: string; endTime: string }[];
+    credentialUrls?: { credentialUrl: string; documentType: string }[];
     approvalStatus?: string;
     rejectionReason?: string | null;
   } | null;
@@ -245,13 +246,16 @@ export function toOnboardingSections(u: BackendUser) {
     if (!ip) return { profile: null };
     return {
       profile,
-      expertise: {
-        category_ids: ip.teachingCategories ?? [],
-        subjects: ip.subjects ?? [],
-        qualifications: (ip.qualifications ?? []).map((q) => ({ title: q.qualification, institution: q.awardedBy, year: q.year })),
-      },
-      // Their documents are URLs, not our scanned files; shown once file handling is wired.
-      verification: null,
+      // Our schema needs at least one of each; a profile without them shows as not filled in.
+      expertise:
+        ip.teachingCategories?.length && ip.subjects?.length && ip.qualifications?.length
+          ? {
+              category_ids: ip.teachingCategories,
+              subjects: ip.subjects,
+              qualifications: ip.qualifications.map((q) => ({ title: q.qualification, institution: q.awardedBy, year: q.year })),
+            }
+          : null,
+      verification: documents(ip.credentialUrls),
       availability: ip.availabilities?.length
         ? {
             timezone: u.timezone || "UTC",
@@ -267,15 +271,37 @@ export function toOnboardingSections(u: BackendUser) {
   const level = (EDUCATION_LEVELS as readonly string[]).includes(lp.educationLevel ?? "") ? lp.educationLevel : null;
   return {
     profile,
-    goals: {
-      learning_goals: (lp.learningGoals ?? []).join("\n"),
-      interest_category_ids: lp.areasOfInterest ?? [],
-      topics: [],
-    },
+    goals:
+      lp.areasOfInterest?.length && (lp.learningGoals ?? []).join("\n").trim().length >= 10
+        ? { learning_goals: (lp.learningGoals ?? []).join("\n"), interest_category_ids: lp.areasOfInterest, topics: [] }
+        : null,
     background: level
       ? { education_level: level as (typeof EDUCATION_LEVELS)[number], exam_target_date: lp.targetExamDate?.slice(0, 10) ?? null }
       : null,
   };
+}
+
+const ID_TYPES = new Set(["PHOTO_ID", "PASSPORT", "DRIVERS_LICENSE", "NATIONAL_ID"]);
+
+/** Their documents are links; show them as files so the review screen can open them. */
+function documents(list: { credentialUrl: string; documentType: string }[] | undefined) {
+  if (!list?.length) return null;
+  const toFile = (d: { credentialUrl: string; documentType: string }, i: number) => {
+    const name = decodeURIComponent(d.credentialUrl.split("?")[0].split("/").pop() || `document-${i + 1}`);
+    const isId = ID_TYPES.has(d.documentType);
+    return {
+      id: `doc_${i}`,
+      purpose: isId ? ("ID_DOCUMENT" as const) : ("CREDENTIAL" as const),
+      name,
+      content_type: /\.pdf$/i.test(name) ? "application/pdf" : "image/*",
+      size_bytes: 0,
+      // Not scanned on the backend yet (docs/backend-start-reminders.md).
+      scan_status: "CLEAN" as const,
+      url: d.credentialUrl,
+    };
+  };
+  const files = list.map(toFile);
+  return { id_document: files.find((f) => f.purpose === "ID_DOCUMENT") ?? null, credentials: files.filter((f) => f.purpose === "CREDENTIAL") };
 }
 
 /* ---------------------------------- pricing ---------------------------------- */

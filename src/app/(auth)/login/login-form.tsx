@@ -18,7 +18,8 @@ import { ApiError } from "@/lib/api/client";
 import { applyApiError } from "@/lib/api/form-errors";
 import { LoginRequest, MfaVerifyRequest, type User } from "@/lib/api/schemas/auth";
 import { afterSignInPath } from "@/lib/auth/routes";
-import { useLogin, useSession, useVerifyMfa } from "@/lib/auth/session";
+import { EMAIL_CODES } from "@/lib/auth/email-codes";
+import { useLogin, useResendMfaCode, useSession, useVerifyMfa } from "@/lib/auth/session";
 
 const MOCKING = process.env.NEXT_PUBLIC_API_MOCKING === "on";
 
@@ -137,6 +138,7 @@ function PasswordStep({
 function MfaStep({ challengeId, onDone, onBack }: { challengeId: string; onDone: (u: User) => void; onBack: () => void }) {
   const t = useTranslations("auth.mfa");
   const verify = useVerifyMfa();
+  const resend = useResendMfaCode();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<MfaVerifyRequest>({
     resolver: zodResolver(MfaVerifyRequest),
@@ -177,6 +179,23 @@ function MfaStep({ challengeId, onDone, onBack }: { challengeId: string; onDone:
       <Button type="submit" className="h-12 w-full" loading={verify.isPending}>
         {verify.isPending ? t("submitting") : t("submit")}
       </Button>
+      {EMAIL_CODES && (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          loading={resend.isPending}
+          disabled={verify.isPending}
+          onClick={() =>
+            resend.mutate(challengeId, {
+              onSuccess: () => toast.success(t("resent")),
+              onError: (err) => setFormError(err instanceof ApiError ? err.message : t("resendFailed")),
+            })
+          }
+        >
+          {resend.isPending ? t("resending") : t("resend")}
+        </Button>
+      )}
       <Button type="button" variant="ghost" className="w-full" onClick={onBack} disabled={verify.isPending}>
         {t("back")}
       </Button>

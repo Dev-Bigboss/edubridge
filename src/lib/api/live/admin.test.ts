@@ -102,3 +102,40 @@ describe("pricing rules", () => {
     expect(PricingRule.parse(toPricingRule(rule))).toMatchObject({ amount: 4500, currency: "USD" });
   });
 });
+
+describe("applicant documents", () => {
+  it("shows their linked documents as the ID and credentials", () => {
+    const sections = toOnboardingSections({
+      id: "u9",
+      name: "Kemi",
+      email: "k@x.co",
+      roles: [{ name: "INSTRUCTOR" }],
+      instructorProfile: {
+        approvalStatus: "PENDING_APPROVAL",
+        credentialUrls: [
+          { credentialUrl: "https://files.test/ids/passport.pdf?sig=1", documentType: "PASSPORT" },
+          { credentialUrl: "https://files.test/certs/aca.jpg", documentType: "CERTIFICATE" },
+        ],
+      },
+    });
+    const parsed = AdminUserDetail.parse({
+      user: toAdminUserRow({ id: "u9", name: "Kemi", email: "k@x.co", roles: [{ name: "INSTRUCTOR" }] }),
+      onboarding: sections,
+      stats: { enrolments: 0, trainings_taught: 0, payments_total: 0 },
+      history: [],
+    });
+    expect(parsed.onboarding?.verification?.id_document).toMatchObject({ name: "passport.pdf", content_type: "application/pdf" });
+    expect(parsed.onboarding?.verification?.credentials.map((c) => c.name)).toEqual(["aca.jpg"]);
+  });
+});
+
+describe("sparse profiles", () => {
+  it("still loads when an applicant or learner filled in little", () => {
+    const row = (roles: string[]) => toAdminUserRow({ id: "u", name: "N", email: "n@x.co", roles: roles.map((name) => ({ name })) });
+    const parse = (u: BackendUser) =>
+      AdminUserDetail.parse({ user: toAdminUserRow(u), onboarding: toOnboardingSections(u), stats: { enrolments: 0, trainings_taught: 0, payments_total: 0 }, history: [] });
+    expect(row(["USER"]).role).toBe("LEARNER");
+    expect(parse({ id: "a", name: "A", email: "a@x.co", roles: [{ name: "INSTRUCTOR" }], instructorProfile: { approvalStatus: "DRAFT" } }).onboarding).toMatchObject({ expertise: null });
+    expect(parse({ id: "b", name: "B", email: "b@x.co", learnerProfile: { learningGoals: [], areasOfInterest: [], educationLevel: "phd" } }).onboarding).toMatchObject({ goals: null, background: null });
+  });
+});

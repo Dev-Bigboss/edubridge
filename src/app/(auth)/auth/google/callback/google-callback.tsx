@@ -10,6 +10,7 @@ import { api } from "@/lib/api/client";
 import { SessionResponse } from "@/lib/api/schemas/auth";
 import { afterSignInPath, safeNextPath } from "@/lib/auth/routes";
 import { sessionKey } from "@/lib/auth/session";
+import { adoptTokensFromUrl } from "@/lib/api/live/tokens";
 
 const MOCKING = process.env.NEXT_PUBLIC_API_MOCKING === "on";
 
@@ -33,6 +34,8 @@ export function GoogleCallback() {
 
     const error = params.get("error");
     if (error) return fail(error);
+    // Live backend: tokens arrive in the URL. Keep them, then drop them from the address bar.
+    if (adoptTokensFromUrl(window.location.href)) window.history.replaceState(null, "", window.location.pathname);
 
     const request =
       MOCKING && params.get("mock")

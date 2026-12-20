@@ -22,18 +22,20 @@ const PUBLIC: ReadonlySet<UploadPurpose> = new Set(["AVATAR", "THUMBNAIL"]);
 
 type BackendFile = { id: string; key: string; originalname: string; mimetype: string; size: number; url?: string | null };
 
-function readAll(): Record<string, StoredFile> {
+type Remembered = StoredFile & { key?: string };
+
+function readAll(): Record<string, Remembered> {
   try {
-    return JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Record<string, StoredFile>;
+    return JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Record<string, Remembered>;
   } catch {
     return {};
   }
 }
 
-export function rememberFile(file: StoredFile) {
+export function rememberFile(file: StoredFile, key?: string) {
   try {
     const all = readAll();
-    all[file.id] = file;
+    all[file.id] = key ? { ...file, key } : file;
     window.localStorage.setItem(KEY, JSON.stringify(all));
   } catch {
     /* storage blocked: onboarding will ask for the file again */
@@ -41,7 +43,28 @@ export function rememberFile(file: StoredFile) {
 }
 
 export function fileById(id: string | null | undefined): StoredFile | null {
-  return id ? (readAll()[id] ?? null) : null;
+  if (!id) return null;
+  const found = readAll()[id];
+  if (!found) return null;
+  const { key: _key, ...file } = found;
+  void _key;
+  return file;
+}
+
+/** Storage key for a file uploaded from this browser, for a fresh signed link. */
+export const fileKey = (id: string) => readAll()[id]?.key ?? null;
+
+/** Private files need a short-lived link; public ones keep their URL. */
+export async function freshFile(id: string, signal?: AbortSignal): Promise<StoredFile | null> {
+  const file = fileById(id);
+  const key = fileKey(id);
+  if (!file || !key) return file;
+  try {
+    const { data } = await backend<{ url: string }>("/files/signed-url", { query: { key, expiresInSeconds: 900 }, signal });
+    return { ...file, url: data.url };
+  } catch {
+    return file;
+  }
 }
 
 export function toStoredFile(f: BackendFile, purpose: UploadPurpose): StoredFile {
@@ -64,6 +87,6 @@ export async function uploadToBackend(purpose: UploadPurpose, file: File): Promi
   form.append("files", file, file.name);
   const { data } = await backend<{ files: BackendFile[] }>("/files/upload", { method: "POST", body: form });
   const stored = toStoredFile(data.files[0], purpose);
-  rememberFile(stored);
+  rememberFile(stored, data.files[0].key);
   return stored;
 }

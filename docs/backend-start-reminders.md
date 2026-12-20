@@ -19,7 +19,7 @@ Tick items off, or move them into the backend guide once they're handled.
 
 Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `onboarding` = learner and instructor onboarding; `files` = uploads. `enrolments`, `notifications`, `admin`, `onboarding` and `files` need sign-in, so switch them on together with `auth`.
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `onboarding` = learner and instructor onboarding; `files` = uploads and signed links; `account` = change password; `sessions` = instructor schedule and attendance. With `auth` live, email confirmation, password reset and sign-in use 6-digit emailed codes, and Google sign-in starts at the backend. With `enrolments` live, free cohorts (pilot) can be joined; paid cohorts say paid enrolment isn't open yet. `enrolments`, `notifications`, `admin`, `onboarding` and `files` need sign-in, so switch them on together with `auth`.
 
 - [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
@@ -45,6 +45,10 @@ with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities
 - [ ] No payouts on the backend: the payout step is marked done without a provider. Instructors have no payout account until this exists.
 - [ ] `PUT /users/{id}` only changes name; timezone and country are only set by the onboarding submit. Ask for a profile update endpoint.
 - [ ] Uploaded files are not virus-scanned; we mark them clean. Ask for scanning (NFR security) before launch.
+- [ ] Google sign-in: the deployed backend sends Google `redirect_uri=http://localhost:5000/api/v1/login/google/callback`, so it can't work outside a developer's machine. After the callback it must redirect to `{app}/auth/google/callback#accessToken=...&refreshToken=...` (or `?error=CODE`); we read either query or fragment. It takes no role, so new Google accounts start as learners.
+- [ ] Attendance: we guessed the shape of `GET /sessions/{id}/attendance` (an array of `{ learnerId, learner: { name }, status, notes }`); the docs don't describe it. Our LATE is sent as PRESENT with `notes: "LATE"`. The roster comes only from that endpoint, so learners without a mark may not show until the backend lists all enrolled learners.
+- [ ] Instructor schedule is built from `GET /cohorts?instructorId=me` with sessions; confirm the filter and that cohorts include their sessions. No 1:1 sessions until bookings exist.
+- [ ] Signed links only work for files uploaded from the same browser (we keep the storage key locally). Ask for the key, or a signed URL, on every file the API returns.
 - [ ] `.env` has `NEXT_PUBLIC_API_BASE_URL=https://edu-bridge.waheedianho.codes/` with no `/api/v1`.
   The contracts and `.env.example` use the `/api/v1` base path; confirm which the backend serves.
 - [ ] Zoom account: cloud recording with audio transcription turned on, or there are no transcripts (REC-4).

@@ -32,6 +32,8 @@ export const CohortCheckout = z.object({
   training: PublicTrainingCard,
   breakdown: PriceBreakdown.nullable(),
   blocked: z.enum(ENROL_BLOCKS).nullable(),
+  /** The seat costs nothing: join with POST /me/enrolments. */
+  free: z.boolean().optional(),
 });
 export type CohortCheckout = z.infer<typeof CohortCheckout>;
 

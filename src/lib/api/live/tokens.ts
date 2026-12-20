@@ -68,3 +68,38 @@ export function updateHints(patch: Partial<SessionHints>) {
   const current = read();
   if (current) write({ ...current, hints: { ...current.hints, ...patch } });
 }
+
+/** Reads claims from a JWT without verifying it (the backend verifies; we only want role hints). */
+export function jwtClaims(token: string): Record<string, unknown> {
+  try {
+    const part = token.split(".")[1] ?? "";
+    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Google sign-in hands tokens back in the callback URL (query or #fragment). Roles come from the
+ * token's claims when present; the next sign-in response corrects them otherwise.
+ */
+export function adoptTokensFromUrl(href: string): boolean {
+  const url = new URL(href);
+  const params = new URLSearchParams(url.hash.replace(/^#/, ""));
+  url.searchParams.forEach((v, k) => params.set(k, v));
+  const access = params.get("accessToken") ?? params.get("access_token");
+  const refreshToken = params.get("refreshToken") ?? params.get("refresh_token");
+  if (!access || !refreshToken) return false;
+  const claims = jwtClaims(access);
+  const roles = Array.isArray(claims.roles) ? claims.roles.map((r) => (typeof r === "string" ? r : String((r as { name?: string }).name ?? ""))) : [];
+  saveSession(
+    { accessToken: access, refreshToken },
+    {
+      roles,
+      learnerOnboardingStatus: typeof claims.learnerOnboardingStatus === "string" ? claims.learnerOnboardingStatus : null,
+      instructorApprovalStatus: typeof claims.instructorApprovalStatus === "string" ? claims.instructorApprovalStatus : null,
+    },
+  );
+  return true;
+}

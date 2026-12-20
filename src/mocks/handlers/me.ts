@@ -21,6 +21,14 @@ function checklistFor(enrolmentId: string, status: string, cohortStatus: string,
 }
 
 export const meHandlers = [
+  /** Free cohorts only. Demo cohorts all have a price, so the demo always refuses. */
+  http.post(url("/me/enrolments"), async () => {
+    await delay(250);
+    const user = requireUser("LEARNER");
+    if (user instanceof Response) return user;
+    return apiError(409, "NOT_FREE", "This cohort has a price. Use checkout to pay for your seat.");
+  }),
+
   /** TRN-7: archived trainings stay listed for the learners who enrolled. */
   http.get(url("/me/enrolments"), async () => {
     await delay(250);

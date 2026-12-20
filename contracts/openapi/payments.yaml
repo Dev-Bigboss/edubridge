@@ -81,6 +81,23 @@ paths:
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/LearnerEnrolment" } } } } } }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Take a seat in a free cohort (LEARNER). No payment is created
+      description: |
+        Only for cohorts whose price resolves to free (pilot promotion or a zero price); `free` is true on
+        GET /checkout/cohorts/{id}. Paid cohorts go through POST /checkout/sessions.
+        409 with code ALREADY_ENROLLED, FULL, NOT_OPEN, DEADLINE_PASSED or NOT_FREE.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [cohort_id], properties: { cohort_id: { type: string } } } } }
+      responses:
+        "201":
+          description: Enrolled
+          content: { application/json: { schema: { type: object, required: [enrolment], properties: { enrolment: { $ref: "#/components/schemas/Enrolment" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /me/enrolments/{id}/checklist:
     post:
       summary: "ONB-5: tick a step ({ item }) or hide the checklist ({ dismiss: true }); own enrolments only"
@@ -195,6 +212,7 @@ components:
         training: { $ref: "./catalog.yaml#/components/schemas/PublicTrainingCard" }
         breakdown: { oneOf: [{ $ref: "#/components/schemas/PriceBreakdown" }, { type: "null" }] }
         blocked: { type: [string, "null"], enum: [FULL, NOT_OPEN, DEADLINE_PASSED, ALREADY_ENROLLED, NO_PRICE, null] }
+        free: { type: boolean, description: "True when the seat costs nothing: enrol with POST /me/enrolments. breakdown is null." }
     Enrolment:
       type: object
       required: [id, learner_id, training_id, cohort_id, status, price, payment_id, created_at, confirmed_at]

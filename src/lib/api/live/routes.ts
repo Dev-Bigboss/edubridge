@@ -18,6 +18,7 @@ import {
 import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
 import type { CohortInput } from "@/lib/api/schemas/cohort";
+import { freshFile } from "./files";
 import { clearDraft, missingSteps, readDraft, saveStep, stepsFor, toState as toOnboardingState, toSubmitBody, writeDraft } from "./onboarding";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
@@ -678,4 +679,214 @@ on("onboarding", "POST", "/onboarding/submit", async () => {
   updateHints(role === "LEARNER" ? { learnerOnboardingStatus: "COMPLETED" } : { instructorApprovalStatus: "PENDING_APPROVAL" });
   clearDraft(user.id);
   return currentUser();
+});
+
+/* ------------------------- sign-in codes and password ------------------------- */
+
+on("auth", "POST", "/auth/email/verify", async (_, { body }) => {
+  const b = body as { token?: string; email?: string; code?: string };
+  if (!b.email || !b.code) {
+    throw new ApiError(400, { code: "TOKEN_INVALID", message: "This link doesn't work here. Enter the 6-digit code from your email instead." });
+  }
+  const { data } = await backend<TokenData>("/users/verify-email", { method: "POST", auth: false, body: { email: b.email, code: b.code } });
+  saveSession(data, hintsFrom(data));
+  return currentUser();
+});
+
+on("auth", "POST", "/auth/password/reset", async (_, { body }) => {
+  const b = body as { token?: string; email?: string; code?: string; password: string };
+  if (!b.email || !b.code) {
+    throw new ApiError(400, { code: "TOKEN_INVALID", message: "Request a reset code and enter it with your new password." });
+  }
+  await backend("/reset-password", {
+    method: "PUT",
+    auth: false,
+    body: { email: b.email, otp: b.code, password: b.password, confirmPassword: b.password },
+  });
+  clearSession();
+  return undefined;
+});
+
+on("auth", "POST", "/auth/mfa/resend", async (_, { body }) => {
+  await backend("/login/resend-otp", { method: "POST", auth: false, body: { mfaToken: (body as { mfa_challenge_id: string }).mfa_challenge_id } });
+  return undefined;
+});
+
+on("account", "POST", "/me/password", async (_, { body }) => {
+  const b = body as { current_password: string; new_password: string };
+  const { user } = await currentUser();
+  try {
+    await backend(`/users/change-password/${encodeURIComponent(user.id)}`, {
+      method: "PUT",
+      body: { password: b.current_password, newPassword: b.new_password, confirmPassword: b.new_password },
+    });
+  } catch (err) {
+    // The form shows this under the current password, as our contract does.
+    if (err instanceof ApiError && (err.status === 400 || err.status === 401 || err.status === 403)) {
+      throw new ApiError(422, {
+        code: "VALIDATION_FAILED",
+        message: "Your current password is incorrect.",
+        field_errors: { current_password: ["Your current password is incorrect."] },
+      });
+    }
+    throw err;
+  }
+  return undefined;
+});
+
+/* ------------------------------ free enrolment ------------------------------ */
+
+async function checkoutView(cohortId: string, signal?: AbortSignal) {
+  const { data: cohort } = await backend<BackendCohort>(`/cohorts/${encodeURIComponent(cohortId)}`, { signal });
+  const training = await publishedTraining(cohort.trainingId, signal);
+  if (!visibleCohorts([cohort]).length) {
+    throw new ApiError(404, { code: "NOT_FOUND", message: "That cohort isn't available. It may have been cancelled or removed." });
+  }
+  const pricing = cohort.pricing ?? training.pricing ?? null;
+  const free = !!pricing && (pricing.isFree === true || pricing.finalPrice <= 0);
+  const { data: mine } = await backend<{ cohortId: string; status: string }[]>("/enrolments/me", { query: { limit: 100 }, signal });
+  const seatsLeft = (cohort as { remainingSeats?: number }).remainingSeats;
+  const blocked = (mine ?? []).some((e) => e.cohortId === cohort.id && e.status === "CONFIRMED")
+    ? ("ALREADY_ENROLLED" as const)
+    : cohort.status === "FULL" || seatsLeft === 0
+      ? ("FULL" as const)
+      : cohort.status !== "OPEN"
+        ? ("NOT_OPEN" as const)
+        : new Date(cohort.enrolmentDeadline) < new Date()
+          ? ("DEADLINE_PASSED" as const)
+          : // Paid seats need payments, which the backend doesn't have yet.
+            free
+            ? null
+            : ("NO_PRICE" as const);
+  return { cohort, training, free, blocked };
+}
+
+on("enrolments", "GET", "/checkout/cohorts/{id}", async ({ id }, { signal }) => {
+  const { cohort, training, free, blocked } = await checkoutView(id, signal);
+  return { cohort: toPublicCohort(cohort, training), training: toCard(training), breakdown: null, blocked, free: free && !blocked };
+});
+
+on("enrolments", "POST", "/me/enrolments", async (_, { body }) => {
+  const cohortId = (body as { cohort_id: string }).cohort_id;
+  const { free, blocked } = await checkoutView(cohortId);
+  if (blocked && blocked !== "NO_PRICE") throw new ApiError(409, { code: blocked, message: "You can't join this cohort right now." });
+  if (!free) throw new ApiError(409, { code: "NOT_FREE", message: "This cohort has a price. Paid enrolment opens soon." });
+  await backend(`/cohorts/${encodeURIComponent(cohortId)}/enrol`, { method: "POST" });
+  const { data } = await backend<BackendEnrolment[]>("/enrolments/me", { query: { limit: 100 } });
+  const mine = (data ?? []).find((e) => e.cohortId === cohortId);
+  if (!mine) return { enrolment: null };
+  return { enrolment: toLearnerEnrolment(mine).enrolment };
+});
+
+/* ---------------------------------- files ---------------------------------- */
+
+on("files", "GET", "/uploads/{id}", async ({ id }, { signal }) => {
+  const file = await freshFile(id, signal);
+  if (!file) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that file." });
+  return { file };
+});
+
+/* ------------------------------ schedule and attendance ------------------------------ */
+
+type BackendSession = { id: string; cohortId?: string; title?: string; startUtc: string; endUtc: string; joinUrl?: string | null; status?: string };
+type BackendAttendance = {
+  learnerId?: string;
+  learner?: { id?: string; name?: string } | null;
+  name?: string;
+  status?: string | null;
+  notes?: string | null;
+};
+
+/** Ours has LATE; theirs has EXCUSED. LATE is sent as PRESENT with a note, read back from it. */
+function fromBackendMark(a: BackendAttendance) {
+  if (a.status === "PRESENT") return a.notes === "LATE" ? ("LATE" as const) : ("PRESENT" as const);
+  if (a.status === "ABSENT" || a.status === "EXCUSED") return "ABSENT" as const;
+  return null;
+}
+
+function attendanceRows(data: unknown): BackendAttendance[] {
+  if (Array.isArray(data)) return data as BackendAttendance[];
+  const d = data as { attendances?: unknown; roster?: unknown; items?: unknown } | null;
+  const list = d?.attendances ?? d?.roster ?? d?.items;
+  return Array.isArray(list) ? (list as BackendAttendance[]) : [];
+}
+
+async function myCohorts(signal?: AbortSignal) {
+  const { user } = await currentUser(signal);
+  const { data } = await backend<(BackendCohort & { training?: BackendTraining; sessions?: BackendSession[] })[]>("/cohorts", {
+    query: { instructorId: user.id, limit: 100, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    signal,
+  });
+  return data ?? [];
+}
+
+function toScheduleItem(s: BackendSession, c: BackendCohort & { training?: BackendTraining }, marks: BackendAttendance[] | null) {
+  const status = s.status === "CANCELLED" ? "CANCELLED" : s.status === "COMPLETED" ? "COMPLETED" : "SCHEDULED";
+  const present = (marks ?? []).filter((m) => m.status === "PRESENT").length;
+  return {
+    id: s.id,
+    kind: "COHORT" as const,
+    training_title: c.training?.title ?? "",
+    subtitle: c.name,
+    start_utc: s.startUtc,
+    end_utc: s.endUtc,
+    join_url: s.joinUrl ?? null,
+    status: status as "SCHEDULED",
+    attendance: {
+      taken: !!marks && marks.some((m) => m.status),
+      present,
+      total: Math.max(marks?.length ?? 0, (c as { confirmedEnrolmentsCount?: number }).confirmedEnrolmentsCount ?? 0),
+    },
+  };
+}
+
+on("sessions", "GET", "/teach/schedule", async (_, { query = {}, signal }) => {
+  const days = Number(query.days ?? 35) || 35;
+  const from = Date.now() - 7 * 86_400_000;
+  const to = from + days * 86_400_000;
+  const items = [];
+  for (const c of await myCohorts(signal)) {
+    for (const s of c.sessions ?? []) {
+      const at = new Date(s.startUtc).getTime();
+      if (at < from || at > to) continue;
+      items.push(toScheduleItem(s, c, null));
+    }
+  }
+  return { items: items.sort((a, b) => a.start_utc.localeCompare(b.start_utc)) };
+});
+
+async function sessionDetail(id: string, signal?: AbortSignal) {
+  const cohorts = await myCohorts(signal);
+  const cohort = cohorts.find((c) => (c.sessions ?? []).some((s) => s.id === id));
+  const session = cohort?.sessions?.find((s) => s.id === id);
+  if (!cohort || !session) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that session." });
+  const { data } = await backend<unknown>(`/sessions/${encodeURIComponent(id)}/attendance`, { signal });
+  const rows = attendanceRows(data);
+  return {
+    session: toScheduleItem(session, cohort, rows),
+    roster: rows
+      .map((r) => ({
+        learner_id: r.learnerId ?? r.learner?.id ?? "",
+        name: r.learner?.name ?? r.name ?? "Learner",
+        status: fromBackendMark(r),
+      }))
+      .filter((r) => r.learner_id),
+  };
+}
+
+on("sessions", "GET", "/sessions/{id}", async ({ id }, { signal }) => sessionDetail(id, signal));
+
+on("sessions", "PUT", "/sessions/{id}/attendance", async ({ id }, { body }) => {
+  const marks = (body as { marks: { learner_id: string; status: "PRESENT" | "LATE" | "ABSENT" }[] }).marks;
+  await backend(`/sessions/${encodeURIComponent(id)}/attendance`, {
+    method: "POST",
+    body: {
+      attendances: marks.map((m) => ({
+        learnerId: m.learner_id,
+        status: m.status === "ABSENT" ? "ABSENT" : "PRESENT",
+        notes: m.status === "LATE" ? "LATE" : null,
+      })),
+    },
+  });
+  return sessionDetail(id);
 });

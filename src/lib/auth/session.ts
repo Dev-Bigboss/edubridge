@@ -55,6 +55,13 @@ export function useVerifyMfa() {
   });
 }
 
+/** Emailed sign-in codes only: send a fresh one. */
+export function useResendMfaCode() {
+  return useMutation({
+    mutationFn: (challengeId: string) => api("/auth/mfa/resend", { method: "POST", body: { mfa_challenge_id: challengeId } }),
+  });
+}
+
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
@@ -77,7 +84,9 @@ export function useRegister() {
 export function useVerifyEmail() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (token: string) => api("/auth/email/verify", { method: "POST", body: { token }, schema: SessionResponse }),
+    /** A token from the emailed link, or the email with the 6-digit code (live backend). */
+    mutationFn: (proof: string | { email: string; code: string }) =>
+      api("/auth/email/verify", { method: "POST", body: typeof proof === "string" ? { token: proof } : proof, schema: SessionResponse }),
     onSuccess: (res) => qc.setQueryData(sessionKey, res.user),
   });
 }
@@ -97,7 +106,7 @@ export function useForgotPassword() {
 export function useResetPassword() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { token: string; password: string }) =>
+    mutationFn: (body: { token: string; password: string } | { email: string; code: string; password: string }) =>
       api("/auth/password/reset", { method: "POST", body }),
     // A reset ends every session on the backend, so forget any cached one here too.
     onSuccess: () => {
