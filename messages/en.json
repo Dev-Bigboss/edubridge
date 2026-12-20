@@ -93,8 +93,8 @@
       "resendVerification": "Send the confirmation link again"
     },
     "mfa": {
-      "title": "Check your authenticator app",
-      "subtitle": "Enter the 6-digit code to finish signing in. This extra step protects instructor and admin accounts.",
+      "title": "Enter your verification code",
+      "subtitle": "Enter the 6-digit code from your email or authenticator app to finish signing in. This extra step keeps your account safe.",
       "code": "Verification code",
       "submit": "Verify and sign in",
       "submitting": "Verifying",

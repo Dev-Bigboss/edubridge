@@ -13,29 +13,9 @@ export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://loc
   "",
 );
 
-export type ApiErrorBody = {
-  code: string;
-  message: string;
-  field_errors?: Record<string, string[]>;
-};
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly fieldErrors: Record<string, string[]>;
-
-  constructor(status: number, body: ApiErrorBody) {
-    super(body.message);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = body.code;
-    this.fieldErrors = body.field_errors ?? {};
-  }
-
-  get isUnauthorised() {
-    return this.status === 401;
-  }
-}
+export { ApiError, type ApiErrorBody } from "./client-error";
+import { ApiError, type ApiErrorBody } from "./client-error";
+import { liveEnabled, matchLive } from "./live/routes";
 
 type RequestOptions<T> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -59,6 +39,15 @@ const mockGate = new Promise<boolean>((resolve) => (releaseGate = resolve));
 export const releaseMockGate = (ok = true) => releaseGate(ok);
 
 export async function api<T = unknown>(path: string, opts: RequestOptions<T> = {}): Promise<T> {
+  // Modules switched to the live backend go through the adapter (src/lib/api/live/routes.ts).
+  const live = matchLive(opts.method ?? "GET", path.startsWith("/") ? path : `/${path}`);
+  if (live) {
+    const data = await live({ body: opts.body, query: opts.query, signal: opts.signal });
+    return opts.schema ? opts.schema.parse(data) : (data as T);
+  }
+  if (!MOCKING && liveEnabled()) {
+    throw new ApiError(501, { code: "NOT_AVAILABLE", message: "This part of EduBridge isn't available yet." });
+  }
   // With mocking on, nothing may reach a real backend: if the worker didn't start, fail here.
   if (MOCKING && !(await mockGate)) {
     throw new ApiError(503, { code: "MOCKS_UNAVAILABLE", message: "The demo data didn't load. Reload the page to try again." });
