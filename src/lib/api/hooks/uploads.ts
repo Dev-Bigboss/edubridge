@@ -4,6 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api/client";
 import { CreateUploadResponse, FileResponse, type StoredFile } from "@/lib/api/schemas/uploads";
 import { checkUpload, type UploadPurpose } from "@/lib/domain/uploads";
+import { uploadToBackend } from "@/lib/api/live/files";
+import { LIVE_MODULES, liveEnabled } from "@/lib/api/live/routes";
 
 /**
  * Three steps, so file bytes never pass through our API servers:
@@ -12,6 +14,8 @@ import { checkUpload, type UploadPurpose } from "@/lib/domain/uploads";
 export async function uploadFile(purpose: UploadPurpose, file: File): Promise<StoredFile> {
   const problem = checkUpload(purpose, file);
   if (problem) throw new ApiError(422, { code: "FILE_REJECTED", message: problem });
+  // The live backend takes the file in one request (src/lib/api/live/files.ts).
+  if (liveEnabled() && LIVE_MODULES.has("files")) return uploadToBackend(purpose, file);
 
   const { file: created, upload } = await api("/uploads", {
     method: "POST",

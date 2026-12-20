@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRound } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -11,10 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { applyApiError } from "@/lib/api/form-errors";
 import { EmailOnly } from "@/lib/api/schemas/auth";
+import { EMAIL_CODES } from "@/lib/auth/email-codes";
 import { useForgotPassword } from "@/lib/auth/session";
 
 export function ForgotPasswordForm() {
   const t = useTranslations("auth.forgot");
+  const router = useRouter();
   const forgot = useForgotPassword();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -24,6 +27,11 @@ export function ForgotPasswordForm() {
     setFormError(null);
     try {
       await forgot.mutateAsync(email);
+      // Live backend: the email holds a code, so go straight to where it is entered.
+      if (EMAIL_CODES) {
+        router.push(`/reset-password?${new URLSearchParams({ email })}`);
+        return;
+      }
       setSentTo(email);
     } catch (err) {
       setFormError(applyApiError(err, form.setError));
@@ -34,7 +42,7 @@ export function ForgotPasswordForm() {
     <AuthCard
       icon={KeyRound}
       title={t("title")}
-      subtitle={t("subtitle")}
+      subtitle={EMAIL_CODES ? t("codeSubtitle") : t("subtitle")}
       footer={
         <>
           <AuthFooterLink prompt={t("remembered")} href="/login" label={t("signIn")} />
@@ -59,7 +67,7 @@ export function ForgotPasswordForm() {
             )}
           </Field>
           <Button type="submit" className="h-12 w-full" loading={forgot.isPending}>
-            {forgot.isPending ? t("submitting") : t("submit")}
+            {forgot.isPending ? t("submitting") : t(EMAIL_CODES ? "submitCode" : "submit")}
           </Button>
         </form>
       )}

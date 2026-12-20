@@ -93,12 +93,16 @@
       "resendVerification": "Send the confirmation link again"
     },
     "mfa": {
-      "title": "Check your authenticator app",
-      "subtitle": "Enter the 6-digit code to finish signing in. This extra step protects instructor and admin accounts.",
+      "title": "Enter your verification code",
+      "subtitle": "Enter the 6-digit code from your email or authenticator app to finish signing in. This extra step keeps your account safe.",
       "code": "Verification code",
       "submit": "Verify and sign in",
       "submitting": "Verifying",
-      "back": "Use a different account"
+      "back": "Use a different account",
+      "resend": "Send a new code",
+      "resending": "Sending",
+      "resent": "A new code is on its way to your email.",
+      "resendFailed": "We couldn't send a new code. Please try again."
     },
     "password": {
       "show": "Show password",
@@ -139,7 +143,15 @@
       "verifyingSubtitle": "One moment while we activate your account.",
       "failedTitle": "This link didn't work",
       "success": "Email confirmed. Welcome to EduBridge, {name}.",
-      "backToSignIn": "Back to sign in"
+      "backToSignIn": "Back to sign in",
+      "codeSubtitle": "We sent a 6-digit code to {email}. Enter it to activate your account.",
+      "codeSubtitleNoEmail": "Enter your email and the 6-digit code we sent you to activate your account.",
+      "codeTips": "The code expires after a short while. If you can't find the email, check spam or promotions, or send a new one.",
+      "codeLabel": "6-digit code",
+      "resendCode": "Send a new code",
+      "resentCode": "Done. If that address is waiting for confirmation, a new code is on its way.",
+      "confirm": "Confirm email",
+      "confirming": "Confirming"
     },
     "forgot": {
       "title": "Reset your password",
@@ -150,7 +162,9 @@
       "sent": "If {email} has an EduBridge account, a reset link is on its way. It works for 1 hour.",
       "tryAnother": "Use a different email",
       "remembered": "Remembered it?",
-      "signIn": "Sign in"
+      "signIn": "Sign in",
+      "codeSubtitle": "Enter the email you signed up with and we'll send you a 6-digit code to choose a new password.",
+      "submitCode": "Send reset code"
     },
     "reset": {
       "title": "Choose a new password",
@@ -161,7 +175,12 @@
       "submitting": "Saving",
       "success": "Password changed. Sign in with your new password.",
       "missingToken": "This page needs the link from your reset email. Request a new one below.",
-      "requestNew": "Request a new link"
+      "requestNew": "Request a new link",
+      "codeSubtitle": "If {email} has an EduBridge account, we sent it a 6-digit code. Enter it with your new password.",
+      "codeSubtitleNoEmail": "Enter your email, the 6-digit code we sent you and your new password.",
+      "email": "Email address",
+      "code": "6-digit code",
+      "requestNewCode": "Send a new code"
     },
     "consent": {
       "title": "Before you continue",
@@ -1490,6 +1509,10 @@
     "tax": "Tax",
     "total": "Total",
     "pay": "Pay {total} securely",
+    "freeNote": "This cohort is free. Join now to save your seat; there is nothing to pay.",
+    "joinFree": "Join for free",
+    "joining": "Joining",
+    "joinedFree": "You're in. {title} is now in My trainings.",
     "secureNote": "You'll pay on Stripe's secure page. EduBridge never sees or stores your card details.",
     "startError": "We couldn't start the payment. Please try again.",
     "goToDashboard": "Go to my dashboard",
@@ -1541,12 +1564,14 @@
       "with": "with {name}",
       "archived": "No longer in the catalogue, still yours",
       "cancelledNote": "This cohort was cancelled. You were refunded {amount} in full.",
+      "cancelledNoteFree": "This cohort was cancelled. Look for another cohort of this training when you are ready.",
       "nextClass": "Next class",
       "firstClass": "First class",
       "dates": "Dates",
       "dateRange": "{start} to {end}",
       "schedule": "Schedule",
       "paid": "Paid {amount} on {date}",
+      "enrolledOn": "Enrolled on {date}",
       "joinSoon": "Join opens 15 minutes before each class. Classes are recorded for this cohort.",
       "receipt": "Receipt",
       "joinClass": "Join class",

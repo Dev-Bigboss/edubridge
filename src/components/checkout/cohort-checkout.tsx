@@ -2,15 +2,16 @@
 
 import { CalendarDays, Clock, LockKeyhole, SearchX, User, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { toast } from "sonner";
 import { FormError } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingState } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/api/client";
-import { useCohortCheckout, useStartCheckout } from "@/lib/api/hooks/checkout";
+import { useCohortCheckout, useJoinFreeCohort, useStartCheckout } from "@/lib/api/hooks/checkout";
 import type { User as SessionUser } from "@/lib/api/schemas/auth";
 import type { CohortCheckout as Checkout } from "@/lib/api/schemas/payments";
 import { formatCalendarDate, formatWeekdays, scheduleInZone } from "@/lib/domain/cohort-schedule";
@@ -55,6 +56,8 @@ function Summary({ data, zone }: { data: Checkout; zone: string }) {
   const t = useTranslations("checkout");
   const params = useSearchParams();
   const start = useStartCheckout();
+  const join = useJoinFreeCohort();
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const { cohort, training, breakdown, blocked } = data;
   const local = scheduleInZone(cohort.schedule, cohort.first_session_at, zone);
@@ -64,6 +67,17 @@ function Summary({ data, zone }: { data: Checkout; zone: string }) {
     try {
       const { checkout_url } = await start.mutateAsync(cohort.id);
       window.location.assign(checkout_url);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("startError"));
+    }
+  };
+
+  const joinFree = async () => {
+    setError(null);
+    try {
+      await join.mutateAsync(cohort.id);
+      toast.success(t("joinedFree", { title: training.title }));
+      router.push("/learn/trainings");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("startError"));
     }
@@ -120,6 +134,14 @@ function Summary({ data, zone }: { data: Checkout; zone: string }) {
                 <Link href={blocked === "ALREADY_ENROLLED" ? "/learn" : `/trainings/${training.slug}#cohorts`}>
                   {blocked === "ALREADY_ENROLLED" ? t("goToDashboard") : t("otherCohorts")}
                 </Link>
+              </Button>
+            </div>
+          ) : data.free ? (
+            <div className="space-y-5">
+              <p className="leading-relaxed text-heading">{t("freeNote")}</p>
+              <FormError message={error} />
+              <Button className="w-full" size="lg" loading={join.isPending} onClick={() => void joinFree()}>
+                {join.isPending ? t("joining") : t("joinFree")}
               </Button>
             </div>
           ) : (

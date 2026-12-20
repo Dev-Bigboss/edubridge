@@ -108,6 +108,16 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /auth/mfa/resend:
+    post:
+      summary: Send a new sign-in code by email (when the code is emailed rather than from an app)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [mfa_challenge_id], properties: { mfa_challenge_id: { type: string } } } } }
+      responses:
+        "204": { description: Sent }
+        "401": { description: Challenge expired or unknown, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { description: Too many codes requested, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /auth/logout:
     post:
       summary: Sign out and clear session cookies
@@ -167,13 +177,18 @@ paths:
         "429": { description: RATE_LIMITED, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /auth/email/verify:
     post:
-      summary: Redeem an email verification token
-      description: Sets status ACTIVE and signs the user in (Set-Cookie) so they continue to onboarding. Tokens are single use.
+      summary: Redeem an email verification token, or the 6-digit code with the email
+      description: |
+        Sets status ACTIVE and signs the user in (Set-Cookie) so they continue to onboarding. Tokens and codes are
+        single use. Send either { token } (from the emailed link) or { email, code } (from an emailed code).
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [token], properties: { token: { type: string } } }
+            schema:
+              oneOf:
+                - { type: object, required: [token], properties: { token: { type: string } } }
+                - { type: object, required: [email, code], properties: { email: { type: string, format: email }, code: { type: string, pattern: "^\\d{6}$" } } }
       responses:
         "200":
           description: Verified and signed in
@@ -207,18 +222,27 @@ paths:
         "429": { description: RATE_LIMITED, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /auth/password/reset:
     post:
-      summary: Set a new password with a reset token
-      description: Revokes every existing session for the user. Also marks a PENDING_VERIFICATION address as verified.
+      summary: Set a new password with a reset token, or the 6-digit code with the email
+      description: |
+        Revokes every existing session for the user. Also marks a PENDING_VERIFICATION address as verified.
+        Send { token, password } (emailed link) or { email, code, password } (emailed code).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [token, password]
-              properties:
-                token: { type: string }
-                password: { type: string, minLength: 10, maxLength: 128 }
+              oneOf:
+                - type: object
+                  required: [token, password]
+                  properties:
+                    token: { type: string }
+                    password: { type: string, minLength: 10, maxLength: 128 }
+                - type: object
+                  required: [email, code, password]
+                  properties:
+                    email: { type: string, format: email }
+                    code: { type: string, pattern: "^\\d{6}$" }
+                    password: { type: string, minLength: 10, maxLength: 128 }
       responses:
         "204": { description: Password changed }
         "400": { description: TOKEN_INVALID, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }

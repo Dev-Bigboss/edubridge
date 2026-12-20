@@ -49,7 +49,7 @@ export type LoginResponse = z.infer<typeof LoginResponse>;
 
 export const MfaVerifyRequest = z.object({
   mfa_challenge_id: z.string(),
-  code: z.string().regex(/^\d{6}$/, { error: "Enter the 6-digit code from your authenticator app." }),
+  code: z.string().regex(/^\d{6}$/, { error: "Enter the 6-digit verification code." }),
 });
 export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequest>;
 

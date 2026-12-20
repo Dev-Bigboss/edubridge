@@ -24,7 +24,7 @@ test.describe("sign in and role areas", () => {
 
   test("instructor must pass MFA, then lands on /teach", async ({ page }) => {
     await signIn(page, "instructor@example.com");
-    await expect(page.getByRole("heading", { name: "Check your authenticator app" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Enter your verification code" })).toBeVisible();
     await page.getByLabel("Verification code").fill("000000");
     await page.getByRole("button", { name: "Verify and sign in" }).click();
     await expect(page.getByText("That code is incorrect or has expired")).toBeVisible();

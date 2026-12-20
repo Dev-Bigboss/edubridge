@@ -59,3 +59,15 @@ export function useMockGatewayOutcome(id: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["payment", id] }),
   });
 }
+
+/** Free cohorts: take the seat directly, no payment. */
+export function useJoinFreeCohort() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (cohortId: string) => api("/me/enrolments", { method: "POST", body: { cohort_id: cohortId } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["me"] });
+      void qc.invalidateQueries({ queryKey: ["checkout"] });
+    },
+  });
+}

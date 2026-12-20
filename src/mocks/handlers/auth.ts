@@ -93,6 +93,12 @@ export const authHandlers = [
     return HttpResponse.json({ user: toUser(user) });
   }),
 
+  /** Demo codes come from an authenticator app (see the demo accounts panel), so there is nothing to send. */
+  http.post(url("/auth/mfa/resend"), async () => {
+    await delay(200);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.post(url("/auth/logout"), async () => {
     mockSession.set(null);
     return new HttpResponse(null, { status: 204 });
