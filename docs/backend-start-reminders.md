@@ -19,7 +19,7 @@ Tick items off, or move them into the backend guide once they're handled.
 
 Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `enrolments`, `notifications` and `admin` need sign-in, so switch them on together with `auth`.
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `onboarding` = learner and instructor onboarding; `files` = uploads. `enrolments`, `notifications`, `admin`, `onboarding` and `files` need sign-in, so switch them on together with `auth`.
 
 - [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
@@ -41,6 +41,10 @@ with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities
 - [ ] Formats have no pricing units; we assume Cohort = per seat, One-on-one = per hour or per session.
 - [ ] Admin user list, instructor list and pricing rules load up to 100 and filter in the browser. User detail has no enrolment stats, payments or audit history yet.
 - [ ] Instructor documents are URLs, not our scanned uploads, so they don't show in the application review yet.
+- [ ] Onboarding is one POST on the backend, so steps are kept in the browser until Submit. Ask for draft saving per step (ONB-6: come back later on another device).
+- [ ] No payouts on the backend: the payout step is marked done without a provider. Instructors have no payout account until this exists.
+- [ ] `PUT /users/{id}` only changes name; timezone and country are only set by the onboarding submit. Ask for a profile update endpoint.
+- [ ] Uploaded files are not virus-scanned; we mark them clean. Ask for scanning (NFR security) before launch.
 - [ ] `.env` has `NEXT_PUBLIC_API_BASE_URL=https://edu-bridge.waheedianho.codes/` with no `/api/v1`.
   The contracts and `.env.example` use the `/api/v1` base path; confirm which the backend serves.
 - [ ] Zoom account: cloud recording with audio transcription turned on, or there are no transcripts (REC-4).

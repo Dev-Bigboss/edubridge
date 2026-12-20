@@ -35,14 +35,16 @@ async function send(path: string, opts: Opts): Promise<Response> {
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
   }
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const form = typeof FormData !== "undefined" && opts.body instanceof FormData;
+  // The browser sets the multipart boundary itself.
+  if (opts.body !== undefined && !form) headers["Content-Type"] = "application/json";
   const token = opts.auth === false ? null : getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   try {
     return await fetch(url, {
       method: opts.method ?? "GET",
       headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.body === undefined ? undefined : form ? (opts.body as FormData) : JSON.stringify(opts.body),
       signal: opts.signal,
     });
   } catch (err) {

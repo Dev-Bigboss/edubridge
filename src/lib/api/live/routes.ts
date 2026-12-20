@@ -18,10 +18,11 @@ import {
 import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
 import type { CohortInput } from "@/lib/api/schemas/cohort";
+import { clearDraft, missingSteps, readDraft, saveStep, stepsFor, toState as toOnboardingState, toSubmitBody, writeDraft } from "./onboarding";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
 import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, toPrice, type BackendCohort, type BackendPricing, type BackendTraining } from "./trainings";
-import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, type SessionHints } from "./tokens";
+import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, updateHints, type SessionHints } from "./tokens";
 
 /**
  * Adapter from our contracts (contracts/openapi) to the live backend. Each route takes the
@@ -617,4 +618,64 @@ on("admin", "POST", "/admin/cohorts/{id}/{action}", async ({ id, action }) => {
   if (!status) throw notYet("That cohort action");
   await backend(`/cohorts/${encodeURIComponent(id)}`, { method: "PUT", body: { status } });
   return { cohort: await adminCohort(id) };
+});
+
+/* -------------------------------- onboarding -------------------------------- */
+
+async function onboardingContext(signal?: AbortSignal) {
+  const { user } = await currentUser(signal);
+  if (user.role === "ADMIN") throw new ApiError(404, { code: "NOT_FOUND", message: "Admins don't have onboarding." });
+  const role = user.role as "LEARNER" | "INSTRUCTOR";
+  const draft = readDraft(user.id);
+  const status =
+    user.onboarding_status === "COMPLETED" ? "COMPLETED" : draft.completed_steps.length ? "IN_PROGRESS" : "NOT_STARTED";
+  return { user, role, draft, status };
+}
+
+on("onboarding", "GET", "/onboarding", async (_, { signal }) => {
+  const { user, role, draft, status } = await onboardingContext(signal);
+  return toOnboardingState(role, status, draft, user);
+});
+
+on("onboarding", "PUT", "/onboarding/sections/{section}", async ({ section }, { body }) => {
+  const { user, role, draft } = await onboardingContext();
+  if (!stepsFor(role).includes(section) || section === "payout") {
+    throw new ApiError(404, { code: "NOT_FOUND", message: "Unknown step." });
+  }
+  const b = body as Record<string, unknown>;
+  if (section === "profile" && typeof b.name === "string" && b.name.trim() !== user.name) {
+    // The backend can change the name now; timezone and country go with the final submit.
+    await backend(`/users/${encodeURIComponent(user.id)}`, { method: "PUT", body: { name: b.name.trim() } });
+  }
+  const next = saveStep(draft, section, body);
+  writeDraft(user.id, next);
+  return toOnboardingState(role, "IN_PROGRESS", next, user);
+});
+
+on("onboarding", "POST", "/onboarding/payout-link", async () => {
+  // No payout provider on the backend yet: mark the step done so applicants aren't blocked.
+  const { user, draft } = await onboardingContext();
+  writeDraft(user.id, { ...draft, completed_steps: [...new Set([...draft.completed_steps, "payout"])] });
+  return { url: "/onboarding/instructor?step=payout&payout=return" };
+});
+
+on("onboarding", "POST", "/onboarding/defer", async () => currentUser());
+
+on("onboarding", "POST", "/onboarding/submit", async () => {
+  const { user, role, draft } = await onboardingContext();
+  const missing = missingSteps(role, draft);
+  if (missing.length) {
+    throw new ApiError(422, {
+      code: "ONBOARDING_INCOMPLETE",
+      message: `Finish these steps first: ${missing.join(", ")}.`,
+      field_errors: { steps: missing },
+    });
+  }
+  await backend(`/users/me/onboarding/${role === "LEARNER" ? "learner" : "instructor"}`, {
+    method: "POST",
+    body: toSubmitBody(role, draft),
+  });
+  updateHints(role === "LEARNER" ? { learnerOnboardingStatus: "COMPLETED" } : { instructorApprovalStatus: "PENDING_APPROVAL" });
+  clearDraft(user.id);
+  return currentUser();
 });

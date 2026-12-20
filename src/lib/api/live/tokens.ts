@@ -62,3 +62,9 @@ export function clearSession() {
   accessToken = null;
   write(null);
 }
+
+/** After onboarding is submitted: the backend's next sign-in will say the same. */
+export function updateHints(patch: Partial<SessionHints>) {
+  const current = read();
+  if (current) write({ ...current, hints: { ...current.hints, ...patch } });
+}
