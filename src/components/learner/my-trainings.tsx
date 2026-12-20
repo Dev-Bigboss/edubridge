@@ -102,7 +102,9 @@ function EnrolmentCard({ item, zone, now, phase }: { item: LearnerEnrolment; zon
       {(phase === "UPCOMING" || phase === "IN_PROGRESS") && <EnrolmentChecklist item={item} />}
 
       {phase === "CANCELLED" ? (
-        <p className="mb-4 leading-relaxed text-heading">{t("cancelledNote", { amount: formatMoney(enrolment.price) })}</p>
+        <p className="mb-4 leading-relaxed text-heading">
+          {enrolment.price ? t("cancelledNote", { amount: formatMoney(enrolment.price) }) : t("cancelledNoteFree")}
+        </p>
       ) : (
         <dl className="mb-4 grid gap-3 text-[15px] sm:grid-cols-2">
           <div className="relative pl-7">
@@ -128,7 +130,9 @@ function EnrolmentCard({ item, zone, now, phase }: { item: LearnerEnrolment; zon
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4 text-sm">
         <span>
-          {t("paid", { amount: formatMoney(enrolment.price), date: formatCalendarDate(enrolment.created_at.slice(0, 10)) })}
+          {enrolment.price
+            ? t("paid", { amount: formatMoney(enrolment.price), date: formatCalendarDate(enrolment.created_at.slice(0, 10)) })
+            : t("enrolledOn", { date: formatCalendarDate(enrolment.created_at.slice(0, 10)) })}
         </span>
         <span className="flex flex-wrap items-center gap-x-5">
           {item.next_session && phase !== "FINISHED" && phase !== "CANCELLED" &&
@@ -166,10 +170,12 @@ function EnrolmentCard({ item, zone, now, phase }: { item: LearnerEnrolment; zon
             </Link>
           )}
           {phase === "FINISHED" && <ReviewButton trainingId={training.id} instructorId={item.cohort.instructor.id} variant="link" />}
-          <Link href={`/receipts/${enrolment.payment_id}`} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
-            <ReceiptText aria-hidden="true" className="size-4" />
-            {t("receipt")}
-          </Link>
+          {enrolment.payment_id && (
+            <Link href={`/receipts/${enrolment.payment_id}`} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
+              <ReceiptText aria-hidden="true" className="size-4" />
+              {t("receipt")}
+            </Link>
+          )}
         </span>
       </div>
     </article>
