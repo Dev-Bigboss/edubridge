@@ -45,8 +45,9 @@ export const Enrolment = z.object({
   cohort_id: z.string(),
   status: z.enum(ENROLMENT_STATUSES),
   /** BR-4: the price paid, frozen at purchase. */
-  price: PriceSchema,
-  payment_id: z.string(),
+  price: PriceSchema.nullable(),
+  /** Null when no payment was taken (free, or before payments go live). */
+  payment_id: z.string().nullable(),
   created_at: z.string(),
   confirmed_at: z.string().nullable(),
 });

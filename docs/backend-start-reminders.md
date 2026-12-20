@@ -19,7 +19,7 @@ Tick items off, or move them into the backend guide once they're handled.
 
 Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort).
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `enrolments` and `notifications` need sign-in, so switch them on together with `auth`.
 
 - [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
@@ -31,6 +31,9 @@ with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities
 - [ ] `GET /trainings/{id}` and `GET /cohorts` answer without a token but the docs say bearer; confirm they stay public for guests.
 - [ ] Cohorts have dated sessions, not a weekly schedule or timezone; we show the pattern in UTC. Ask for the schedule timezone and `minEnrolment` (COH-5).
 - [ ] Catalogue loads up to 100 trainings and filters in the browser; switch to backend filters before it grows.
+- [ ] Enrolments have no price or payment yet: My trainings shows "Enrolled on" and no receipt link until payments exist.
+- [ ] No getting-ready checklist (ONB-5) on enrolments; the card hides it.
+- [ ] Notifications: no unread-count endpoint (we count unread in-app items, max 100 per call); type list is smaller than ours; ask for an in-app `link` in `metadata`.
 - [ ] `.env` has `NEXT_PUBLIC_API_BASE_URL=https://edu-bridge.waheedianho.codes/` with no `/api/v1`.
   The contracts and `.env.example` use the `/api/v1` base path; confirm which the backend serves.
 - [ ] Zoom account: cloud recording with audio transcription turned on, or there are no transcripts (REC-4).

@@ -211,3 +211,84 @@ export function toDetail(t: BackendTraining, cohorts: BackendCohort[]) {
     cohorts: visible.map((c) => toPublicCohort(c, t)),
   };
 }
+
+/* ---------------------------- enrolments, notifications ---------------------------- */
+
+const ENROLMENT_STATUS = { CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" } as const;
+
+export function toLearnerEnrolment(e: {
+  id: string;
+  learnerId: string;
+  cohortId: string;
+  status: string;
+  enrolledAt: string;
+  cohort: BackendCohort & { training: BackendTraining };
+}, now = new Date()) {
+  const t = e.cohort.training;
+  const next = [...(e.cohort.sessions ?? [])]
+    .filter((s) => (s as { status?: string }).status !== "CANCELLED" && new Date(s.endUtc) > now)
+    .sort((a, b) => a.startUtc.localeCompare(b.startUtc))[0] as
+    | { id: string; startUtc: string; endUtc: string; joinUrl?: string | null }
+    | undefined;
+  return {
+    enrolment: {
+      id: e.id,
+      learner_id: e.learnerId,
+      training_id: t.id,
+      cohort_id: e.cohortId,
+      status: ENROLMENT_STATUS[e.status as keyof typeof ENROLMENT_STATUS] ?? "CONFIRMED",
+      // No payments on the backend yet.
+      price: toPrice(e.cohort.pricing ?? t.pricing),
+      payment_id: null,
+      created_at: e.enrolledAt,
+      confirmed_at: e.status === "CONFIRMED" ? e.enrolledAt : null,
+    },
+    training: {
+      id: t.id,
+      slug: t.id,
+      title: t.title,
+      status: (["PUBLISHED", "ARCHIVED", "DRAFT"].includes(t.status) ? t.status : "PUBLISHED") as "PUBLISHED",
+      category_name: t.category?.name ?? "",
+    },
+    cohort: toPublicCohort(e.cohort, t),
+    // Only offer the class when it has a join link; until then the learner sees the dates.
+    next_session: next?.joinUrl ? { id: next.id, start_utc: next.startUtc, end_utc: next.endUtc, join_url: next.joinUrl } : null,
+    // Getting-ready checklist (ONB-5) isn't on the backend yet.
+    checklist: null,
+  };
+}
+
+/** Backend types are ours where they overlap; the rest keep their name and get a generic icon. */
+const NOTIFICATION_TYPE: Record<string, string> = {
+  COHORT_SCHEDULE_CHANGED: "COHORT_CHANGED",
+  ENROLMENT_CONFIRMED: "PAYMENT_SUCCEEDED",
+};
+
+const NOTIFICATION_LINK: Record<string, string> = {
+  ENROLMENT_CONFIRMED: "/learn/trainings",
+  ENROLMENT_CANCELLED: "/learn/trainings",
+  COHORT_SCHEDULE_CHANGED: "/learn/trainings",
+  COHORT_CANCELLED: "/learn/trainings",
+  INSTRUCTOR_APPROVED: "/teach",
+};
+
+export function toNotification(n: {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  metadata?: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string | null;
+}) {
+  const link = typeof n.metadata?.link === "string" && n.metadata.link.startsWith("/") ? n.metadata.link : null;
+  return {
+    id: n.id,
+    type: NOTIFICATION_TYPE[n.type] ?? n.type,
+    title: n.title,
+    body: n.body,
+    link: link ?? NOTIFICATION_LINK[n.type] ?? null,
+    created_at: n.createdAt ?? new Date(0).toISOString(),
+    read_at: n.readAt,
+  };
+}

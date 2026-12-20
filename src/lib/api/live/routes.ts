@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/api/client-error";
 import { BACKEND_URL, backend, refresh } from "./backend";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
-import { toCard, toDetail, toPublicCohort, visibleCohorts, type BackendCohort, type BackendTraining } from "./trainings";
+import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, type BackendCohort, type BackendTraining } from "./trainings";
 import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, type SessionHints } from "./tokens";
 
 /**
@@ -275,4 +275,74 @@ on("catalog", "GET", "/catalog/cohorts/{id}", async ({ id }, { signal }) => {
     throw new ApiError(404, { code: "NOT_FOUND", message: "That cohort isn't available. It may have been cancelled or removed." });
   }
   return { cohort: toPublicCohort(cohort, training), training: toCard(training) };
+});
+
+/* -------------------------------- enrolments ------------------------------- */
+
+type BackendEnrolment = {
+  id: string;
+  learnerId: string;
+  cohortId: string;
+  status: string;
+  enrolledAt: string;
+  cohort: BackendCohort & { training: BackendTraining; category?: { name: string } };
+};
+
+on("enrolments", "GET", "/me/enrolments", async (_, { signal }) => {
+  const { data } = await backend<BackendEnrolment[]>("/enrolments/me", {
+    query: { limit: 100, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    signal,
+  });
+  return { items: (data ?? []).filter((e) => e.cohort?.training).map((e) => toLearnerEnrolment(e)) };
+});
+
+/* ------------------------------- notifications ----------------------------- */
+
+type BackendNotification = {
+  id: string;
+  type: string;
+  channel: string;
+  title: string;
+  body: string;
+  metadata?: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string | null;
+};
+
+on("notifications", "GET", "/me/notifications/unread-count", async (_, { signal }) => {
+  const { data, meta } = await backend<BackendNotification[]>("/notifications/me", {
+    query: { unreadOnly: true, limit: 100 },
+    signal,
+  });
+  // `meta.total` would count email copies too, so count the in-app ones we were given.
+  const inApp = (data ?? []).filter((n) => n.channel !== "EMAIL").length;
+  return { unread_count: meta && meta.totalPages > 1 ? Math.max(inApp, meta.total) : inApp };
+});
+
+on("notifications", "GET", "/me/notifications", async (_, { query = {}, signal }) => {
+  const page = Number(query.cursor ?? 1) || 1;
+  const limit = Number(query.limit ?? 20) || 20;
+  const [list, unread] = await Promise.all([
+    backend<BackendNotification[]>("/notifications/me", {
+      query: { page, limit, unreadOnly: query.unread_only ? true : undefined, sort: "createdAt:desc" },
+      signal,
+    }),
+    backend<BackendNotification[]>("/notifications/me", { query: { unreadOnly: true, limit: 100 }, signal }),
+  ]);
+  const more = list.meta ? list.meta.page < list.meta.totalPages : false;
+  return {
+    items: (list.data ?? []).filter((n) => n.channel !== "EMAIL").map(toNotification),
+    next_cursor: more ? String(page + 1) : null,
+    unread_count: (unread.data ?? []).filter((n) => n.channel !== "EMAIL").length,
+  };
+});
+
+on("notifications", "POST", "/me/notifications/read-all", async () => {
+  await backend("/notifications/read-all", { method: "PATCH" });
+  return undefined;
+});
+
+on("notifications", "POST", "/me/notifications/{id}/read", async ({ id }) => {
+  await backend(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+  return undefined;
 });

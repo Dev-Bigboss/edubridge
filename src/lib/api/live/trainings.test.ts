@@ -59,3 +59,37 @@ describe("training translators", () => {
     expect(summaryOf("x".repeat(200))).toHaveLength(160);
   });
 });
+
+import { LearnerEnrolmentList } from "@/lib/api/schemas/payments";
+import { NotificationPage } from "@/lib/api/schemas/notifications";
+import { toLearnerEnrolment, toNotification } from "./trainings";
+
+describe("enrolments and notifications", () => {
+  it("maps an enrolment with no payment and offers the next class only with a join link", () => {
+    const withLink = {
+      ...cohort,
+      sessions: [
+        { id: "s1", startUtc: "2027-01-11T17:00:00.000Z", endUtc: "2027-01-11T18:30:00.000Z", joinUrl: "https://zoom.us/j/1" },
+      ],
+      training,
+    };
+    const e = { id: "en1", learnerId: "u1", cohortId: "coh-1", status: "CONFIRMED", enrolledAt: "2026-12-01T10:00:00.000Z" };
+    const now = new Date("2027-01-01T00:00:00Z");
+    const list = LearnerEnrolmentList.parse({
+      items: [toLearnerEnrolment({ ...e, cohort: withLink }, now), toLearnerEnrolment({ ...e, id: "en2", cohort: { ...cohort, training } }, now)],
+    });
+    expect(list.items[0]).toMatchObject({
+      enrolment: { payment_id: null, status: "CONFIRMED", price: { amount: 5000 } },
+      next_session: { join_url: "https://zoom.us/j/1" },
+      checklist: null,
+    });
+    expect(list.items[1].next_session).toBeNull();
+  });
+
+  it("maps notification types and links", () => {
+    const n = toNotification({ id: "n1", type: "COHORT_SCHEDULE_CHANGED", title: "Moved", body: "New time", readAt: null, createdAt: "2026-12-20T09:00:00Z" });
+    const page = NotificationPage.parse({ items: [n], next_cursor: null, unread_count: 1 });
+    expect(page.items[0]).toMatchObject({ type: "COHORT_CHANGED", link: "/learn/trainings" });
+    expect(toNotification({ ...n, type: "GENERAL", metadata: { link: "https://evil.example" }, readAt: null, createdAt: null }).link).toBeNull();
+  });
+});

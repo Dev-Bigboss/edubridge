@@ -179,7 +179,7 @@ export const checkoutHandlers = [
       confirmed_at: null,
     };
     const payment: StoredPayment = {
-      id: enrolment.payment_id,
+      id: enrolment.payment_id!,
       learner_id: user.id,
       enrolment_id: enrolment.id,
       description: `${found.training.title} · ${found.cohort.name}`,

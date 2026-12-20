@@ -204,8 +204,11 @@ components:
         training_id: { type: string }
         cohort_id: { type: string }
         status: { type: string, enum: [PENDING_PAYMENT, CONFIRMED, CANCELLED, REFUNDED] }
-        price: { $ref: "./catalog.yaml#/components/schemas/Price", description: "BR-4: frozen at purchase" }
-        payment_id: { type: string }
+        price:
+          description: "BR-4: frozen at purchase. Null for free enrolments or before payments exist."
+          nullable: true
+          allOf: [{ $ref: "./catalog.yaml#/components/schemas/Price" }]
+        payment_id: { type: string, nullable: true, description: "Null when no payment was taken." }
         created_at: { type: string, format: date-time }
         confirmed_at: { type: [string, "null"], format: date-time }
     Payment:
