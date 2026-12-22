@@ -2486,5 +2486,12 @@
     "posted": "Announcement posted.",
     "tooShort": "Write the announcement first.",
     "failed": "That didn't post. Try again; your text is still here."
+  },
+  "comingSoon": {
+    "badge": "Soon",
+    "title": "Coming soon",
+    "body": "We are still building this part of EduBridge. It will appear here as soon as it is ready.",
+    "back": "Back to dashboard",
+    "dashboard": "Platform figures are coming soon. In the meantime, manage the catalogue, cohorts and people from here."
   }
 }

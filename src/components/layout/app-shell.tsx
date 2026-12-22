@@ -16,6 +16,9 @@ import { useLogout } from "@/lib/auth/session";
 import { cn } from "@/lib/cn";
 import type { Role } from "@/lib/domain/enums";
 import { Logo } from "./logo";
+import { comingSoon } from "@/lib/api/availability";
+import { isAvailable } from "@/lib/api/client";
+import { ComingSoon } from "./coming-soon";
 import { navFor, type NavItem } from "./nav-config";
 import { RequireRole } from "./require-role";
 
@@ -92,7 +95,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
       </header>
 
       <main id="main" className="px-4 py-6 lg:px-8 lg:py-8">
-        {children}
+        {comingSoon(pathname) ? <ComingSoon home={AREA_BASE[user.role]} /> : children}
       </main>
     </div>
   );
@@ -114,7 +117,7 @@ function SidebarContent({
   const t = useTranslations();
   const active = activeItem(items, pathname);
   // MSG-3: unread messages on the Messages item (admins don't take part in conversations).
-  const unread = useUnreadMessages(role !== "ADMIN").data ?? 0;
+  const unread = useUnreadMessages(role !== "ADMIN" && isAvailable("GET", "/me/conversations/unread-count")).data ?? 0;
   return (
     <>
       <div className="flex h-16 shrink-0 items-center gap-2 px-5">
@@ -138,6 +141,16 @@ function SidebarContent({
                 >
                   <item.icon aria-hidden="true" className="size-[18px] shrink-0" />
                   <span className="flex-1">{t(`appNav.${item.labelKey}`)}</span>
+                  {comingSoon(item.href) && (
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-medium",
+                        isActive ? "bg-white/20 text-white" : "bg-surface-2 text-body",
+                      )}
+                    >
+                      {t("comingSoon.badge")}
+                    </span>
+                  )}
                   {item.labelKey === "messages" && unread > 0 && (
                     <span
                       className={cn(

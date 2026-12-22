@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TableCard, td, th } from "@/components/ui/page-header";
 import { LoadingState } from "@/components/ui/spinner";
+import { isAvailable } from "@/lib/api/client";
 import { useAdminDashboard } from "@/lib/api/hooks/reports";
 import type { AdminDashboard as Data } from "@/lib/api/schemas/reports";
 import { cn } from "@/lib/cn";
@@ -28,6 +29,41 @@ const ATTENTION_ICON: Record<Data["attention"][number]["kind"], LucideIcon> = {
 
 /** ADM-1: the admin home. One period for everything on the page. */
 export function AdminDashboard() {
+  if (!isAvailable("GET", "/admin/dashboard")) return <DashboardComingSoon />;
+  return <Figures />;
+}
+
+const QUICK_LINKS = [
+  { href: "/admin/trainings", key: "trainings" },
+  { href: "/admin/cohorts", key: "cohorts" },
+  { href: "/admin/users", key: "users" },
+  { href: "/admin/catalog", key: "categoriesAndModalities" },
+  { href: "/admin/pricing", key: "pricing" },
+] as const;
+
+function DashboardComingSoon() {
+  const t = useTranslations();
+  return (
+    <div className="space-y-6">
+      <p className="leading-relaxed">{t("comingSoon.dashboard")}</p>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {QUICK_LINKS.map((l) => (
+          <li key={l.href}>
+            <Link
+              href={l.href}
+              className="flex min-h-14 items-center justify-between gap-3 rounded-md border border-border bg-white px-4 font-heading font-medium text-heading transition-colors duration-150 hover:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+            >
+              {t(`appNav.${l.key}`)}
+              <ArrowRight aria-hidden="true" className="size-4 text-primary" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Figures() {
   const t = useTranslations("admin.dashboard");
   const [days, setDays] = useState<DashboardPeriod>(30);
   const query = useAdminDashboard(days);

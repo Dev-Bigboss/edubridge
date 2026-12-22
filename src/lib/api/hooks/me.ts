@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api/client";
+import { api, isAvailable } from "@/lib/api/client";
 import { useApiQuery } from "@/lib/api/query";
 import { LearnerEnrolmentList, PaymentList, type ChecklistItem } from "@/lib/api/schemas/payments";
 import { RecommendationList } from "@/lib/api/schemas/recommendations";
@@ -30,6 +30,9 @@ export function useChecklist(enrolmentId: string) {
 }
 
 /** Phase 4: trainings suggested from onboarding goals. */
+/** Not on the live backend yet: only fetched when demo data is on. */
+export const recommendationsAvailable = () => isAvailable("GET", "/me/recommendations");
+
 export function useRecommendations() {
-  return useApiQuery({ queryKey: ["me", "recommendations"], queryFn: ({ signal }) => api("/me/recommendations", { schema: RecommendationList, signal }) });
+  return useApiQuery({ queryKey: ["me", "recommendations"], enabled: recommendationsAvailable(), queryFn: ({ signal }) => api("/me/recommendations", { schema: RecommendationList, signal }) });
 }

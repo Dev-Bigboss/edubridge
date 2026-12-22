@@ -2,13 +2,13 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
-import { API_BASE_URL, ApiError, api } from "@/lib/api/client";
+import { DEMO_API_URL, ApiError, api, isAvailable, notAvailable } from "@/lib/api/client";
 import { useApiQuery } from "@/lib/api/query";
 import { AdminPayoutList, EarningsSummary, PayoutResponse, Reconciliation } from "@/lib/api/schemas/earnings";
 import type { PayoutSchedule } from "@/lib/domain/earnings";
 
 export function useEarnings() {
-  return useApiQuery({ queryKey: ["teach", "earnings"], queryFn: ({ signal }) => api("/teach/earnings", { schema: EarningsSummary, signal }) });
+  return useApiQuery({ queryKey: ["teach", "earnings"], enabled: isAvailable("GET", "/teach/earnings"), queryFn: ({ signal }) => api("/teach/earnings", { schema: EarningsSummary, signal }) });
 }
 
 /** PAY-7/8: one Idempotency-Key per page visit, so a double click or a retry pays out once. */
@@ -49,7 +49,9 @@ export function useReconciliation(from: string, to: string) {
 
 /** Downloads the CSV through the browser (cookies included), without leaving the page. */
 export async function downloadReconciliationCsv(from: string, to: string) {
-  const res = await fetch(`${API_BASE_URL}/admin/reconciliation?from=${from}&to=${to}&format=csv`, { credentials: "include" });
+  // Demo data only: the live backend has no reconciliation yet.
+  if (!isAvailable("GET", "/admin/reconciliation")) throw notAvailable();
+  const res = await fetch(`${DEMO_API_URL}/admin/reconciliation?from=${from}&to=${to}&format=csv`, { credentials: "include" });
   if (!res.ok) throw new ApiError(res.status, { code: "EXPORT_FAILED", message: "The export didn't download. Try again." });
   const blob = await res.blob();
   const href = URL.createObjectURL(blob);

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
-import { api } from "@/lib/api/client";
+import { api, isAvailable } from "@/lib/api/client";
 import { useApiQuery } from "@/lib/api/query";
 import {
   AvailabilityResponse,
@@ -94,6 +94,7 @@ export function useAdminBookings(filters: { status?: string; q?: string }) {
 export function useTeachBookings() {
   return useApiQuery({
     queryKey: ["teach", "bookings"],
+    enabled: isAvailable("GET", "/teach/bookings"),
     refetchInterval: 60_000,
     queryFn: ({ signal }) => api("/teach/bookings", { schema: BookingList, signal }),
   });

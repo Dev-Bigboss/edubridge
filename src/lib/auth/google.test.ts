@@ -5,18 +5,21 @@ afterEach(() => {
   vi.resetModules();
 });
 
-async function load(mocking: boolean) {
+async function load(mocking: boolean, live = "") {
   vi.stubEnv("NEXT_PUBLIC_API_MOCKING", mocking ? "on" : "off");
+  vi.stubEnv("NEXT_PUBLIC_BACKEND_URL", live ? "https://backend.test/api/v1" : "");
+  vi.stubEnv("NEXT_PUBLIC_LIVE_MODULES", live);
   vi.resetModules();
   return (await import("./google")).googleSignInUrl;
 }
 
 describe("googleSignInUrl", () => {
-  it("sends the browser to the backend's Google start with role and next", async () => {
-    const url = new URL((await load(false))("INSTRUCTOR", "/teach/requests"));
-    expect(url.pathname).toMatch(/\/auth\/google\/start$/);
-    expect(url.searchParams.get("role")).toBe("INSTRUCTOR");
-    expect(url.searchParams.get("next")).toBe("/teach/requests");
+  it("sends the browser to the live backend's Google route when sign-in is live", async () => {
+    expect((await load(false, "auth"))("INSTRUCTOR", "/teach/requests")).toBe("https://backend.test/api/v1/login/google");
+  });
+
+  it("never points at another server when neither source is on", async () => {
+    expect((await load(false))("LEARNER", null)).toBe("/login?error=GOOGLE_SIGN_IN_FAILED");
   });
 
   it("goes straight to the app callback when mocking", async () => {
