@@ -8,7 +8,7 @@ import { TrainingCard } from "@/components/catalog/training-card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingState } from "@/components/ui/spinner";
-import { useRecommendations } from "@/lib/api/hooks/me";
+import { recommendationsAvailable, useRecommendations } from "@/lib/api/hooks/me";
 import type { Recommendation } from "@/lib/api/schemas/recommendations";
 import { formatCalendarDate } from "@/lib/domain/cohort-schedule";
 
@@ -16,6 +16,8 @@ import { formatCalendarDate } from "@/lib/domain/cohort-schedule";
 export function Recommendations() {
   const t = useTranslations("dashboard.recommendations");
   const query = useRecommendations();
+  // Not on the live backend yet: leave the section out rather than show an error.
+  if (!recommendationsAvailable()) return null;
 
   return (
     <section aria-labelledby="recommended" className="mt-10">

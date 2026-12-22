@@ -1,4 +1,3 @@
-import { API_BASE_URL } from "@/lib/api/client";
 import { BACKEND_URL } from "@/lib/api/live/backend";
 import { EMAIL_CODES as LIVE_AUTH } from "./email-codes";
 
@@ -20,5 +19,6 @@ export function googleSignInUrl(role: "LEARNER" | "INSTRUCTOR", next: string | n
     params.set("mock", "1");
     return `/auth/google/callback?${params}`;
   }
-  return `${API_BASE_URL}/auth/google/start?${params}`;
+  // Neither demo data nor live sign-in: nowhere to send the person, so say so on the login page.
+  return `/login?error=GOOGLE_SIGN_IN_FAILED`;
 }

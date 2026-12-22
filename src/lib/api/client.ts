@@ -1,21 +1,22 @@
 import type { z } from "zod";
 
 /**
- * Single entry point to the LMP backend. Conventions are in contracts/CONVENTIONS.md:
- * - Session lives in httpOnly cookies set by the backend; the browser sends them with
- *   `credentials: "include"` and this code never sees a token (plan D4).
- * - Errors share one shape so forms can show field errors without losing input.
- * - State-changing calls that touch money send an Idempotency-Key.
+ * Single entry point for data. Two sources, nothing else:
+ * - Live backend (NEXT_PUBLIC_BACKEND_URL): only the documented endpoints, through the adapter in
+ *   src/lib/api/live/routes.ts, for modules listed in NEXT_PUBLIC_LIVE_MODULES.
+ * - Demo data (NEXT_PUBLIC_API_MOCKING=on): answered inside the browser by MSW at DEMO_API_URL,
+ *   an address on this app that no server handles. Nothing is sent over the network.
+ * Anything else answers 501 "not available yet" without a request.
  */
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1").replace(
-  /\/$/,
-  "",
-);
+/** Where demo requests are addressed. Same origin, so they never leave the browser. */
+export const DEMO_API_URL = `${typeof window === "undefined" ? "http://localhost" : window.location.origin}/demo-api`;
+/** @deprecated Kept for imports; same as DEMO_API_URL. */
+export const API_BASE_URL = DEMO_API_URL;
 
 export { ApiError, type ApiErrorBody } from "./client-error";
 import { ApiError, type ApiErrorBody } from "./client-error";
-import { liveEnabled, matchLive } from "./live/routes";
+import { matchLive } from "./live/routes";
 
 type RequestOptions<T> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -28,6 +29,15 @@ type RequestOptions<T> = {
 };
 
 const MOCKING = process.env.NEXT_PUBLIC_API_MOCKING === "on";
+
+/** Whether a call has anywhere to go: a documented live endpoint, or demo data. */
+export function isAvailable(method: string, path: string) {
+  return MOCKING || matchLive(method, path) !== null;
+}
+
+/** Errors for features the live backend doesn't have yet. */
+export const notAvailable = () =>
+  new ApiError(501, { code: "NOT_AVAILABLE", message: "This part of EduBridge is coming soon." });
 let releaseGate: (ok: boolean) => void = () => {};
 const mockGate = new Promise<boolean>((resolve) => (releaseGate = resolve));
 
@@ -45,8 +55,8 @@ export async function api<T = unknown>(path: string, opts: RequestOptions<T> = {
     const data = await live({ body: opts.body, query: opts.query, signal: opts.signal });
     return opts.schema ? opts.schema.parse(data) : (data as T);
   }
-  if (!MOCKING && liveEnabled()) {
-    throw new ApiError(501, { code: "NOT_AVAILABLE", message: "This part of EduBridge isn't available yet." });
+  if (!MOCKING) {
+    throw notAvailable();
   }
   // With mocking on, nothing may reach a real backend: if the worker didn't start, fail here.
   if (MOCKING && !(await mockGate)) {

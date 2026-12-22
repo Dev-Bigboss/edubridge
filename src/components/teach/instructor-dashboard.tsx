@@ -8,6 +8,7 @@ import { LoadError } from "@/components/admin/catalog-admin";
 import { useCountdown } from "@/components/booking/booking-detail";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/spinner";
+import { isAvailable } from "@/lib/api/client";
 import { useTeachBookings } from "@/lib/api/hooks/bookings";
 import { useEarnings } from "@/lib/api/hooks/earnings";
 import { useSchedule } from "@/lib/api/hooks/sessions";
@@ -46,10 +47,14 @@ export function InstructorDashboard() {
   return (
     <div className="space-y-6">
       {/* Earnings balance */}
-      <EarningsCard available={available} pending={pending_cents} isError={earnings.isError} onRetry={earnings.refetch} />
+      {isAvailable("GET", "/teach/earnings") && (
+        <EarningsCard available={available} pending={pending_cents} isError={earnings.isError} onRetry={earnings.refetch} />
+      )}
 
       {/* Pending requests */}
-      <RequestsCard items={pending} zone={zone} isLoading={bookings.isPending} isError={bookings.isError} onRetry={bookings.refetch} t={t} />
+      {isAvailable("GET", "/teach/bookings") && (
+        <RequestsCard items={pending} zone={zone} isLoading={bookings.isPending} isError={bookings.isError} onRetry={bookings.refetch} t={t} />
+      )}
 
       {/* Today's sessions */}
       <TodayCard items={todaySessions} zone={zone} isLoading={schedule.isPending} isError={schedule.isError} onRetry={schedule.refetch} t={t} />
