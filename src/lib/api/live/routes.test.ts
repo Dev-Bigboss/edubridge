@@ -191,7 +191,7 @@ describe("free enrolment", () => {
     pricing,
   });
 
-  it("lets learners join free cohorts and keeps paid ones closed", async () => {
+  it("lets learners join free cohorts and quotes paid ones for checkout", async () => {
     const { matchLive } = await load();
     signIn();
     const { sampleTraining } = await import("./fixtures");
@@ -200,8 +200,9 @@ describe("free enrolment", () => {
     replies["POST /refresh"] = { status: 201, body: { status: 201, message: "OK", data: { accessToken: "acc", refreshToken: "ref" }, meta: null } };
 
     replies["GET /cohorts/coh-1"] = ok(cohort({ basePrice: 5000, finalPrice: 5000, currency: "USD", unit: "PER_SEAT", isFree: false }));
-    const paid = (await matchLive("GET", "/checkout/cohorts/coh-1")!({})) as { free: boolean; blocked: string };
-    expect(paid).toMatchObject({ free: false, blocked: "NO_PRICE" });
+    const paid = (await matchLive("GET", "/checkout/cohorts/coh-1")!({})) as { free: boolean; blocked: string | null; breakdown: { total: number } | null };
+    expect(paid).toMatchObject({ free: false, blocked: null });
+    expect(paid.breakdown?.total).toBeGreaterThan(0);
     await expect(matchLive("POST", "/me/enrolments")!({ body: { cohort_id: "coh-1" } })).rejects.toMatchObject({ code: "NOT_FREE" });
 
     replies["GET /cohorts/coh-1"] = ok(cohort({ basePrice: 5000, finalPrice: 0, currency: "USD", unit: "PER_SEAT", isFree: true, source: "PILOT_PROMOTION" }));

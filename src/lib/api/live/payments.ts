@@ -115,3 +115,43 @@ export function toPaymentDetail(p: BackendPayment): PaymentDetail {
     training_slug: meta(p, "trainingSlug", "trainingId") ?? "",
   };
 }
+
+/**
+ * Stripe sends the learner back to one fixed URL, so the return page asks for the "last" payment
+ * and this tab remembers which one it started.
+ */
+export const LAST_PAYMENT = "last";
+const LAST_KEY = "edubridge.live.checkout.v1";
+
+export function rememberCheckout(paymentId: string) {
+  try {
+    window.sessionStorage.setItem(LAST_KEY, JSON.stringify({ id: paymentId, at: Date.now() }));
+    window.localStorage.setItem(LAST_KEY, JSON.stringify({ id: paymentId, at: Date.now() }));
+  } catch {
+    /* storage blocked: the return page will show "we couldn't find that payment" */
+  }
+}
+
+export function lastCheckout(): string | null {
+  for (const store of [window.sessionStorage, window.localStorage]) {
+    try {
+      const v = JSON.parse(store.getItem(LAST_KEY) ?? "null") as { id: string; at: number } | null;
+      // Checkout links last about a day.
+      if (v && Date.now() - v.at < 24 * 3600_000) return v.id;
+    } catch {
+      /* try the next store */
+    }
+  }
+  return null;
+}
+
+/** Placeholder when the backend enrols for free without a payment record. */
+export const FREE_PAYMENT: BackendPayment = {
+  id: "free",
+  reference: "free",
+  provider: "none",
+  amount: 1,
+  currency: "USD",
+  status: "succeeded",
+  customerEmail: "",
+};
