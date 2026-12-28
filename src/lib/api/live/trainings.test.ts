@@ -30,7 +30,7 @@ describe("training translators", () => {
       category: { name: "Professional Exam", slug: "professional-exam" },
       modality: { code: "COHORT" },
       instructors: [{ name: "Sola Taiwo" }],
-      from_price: { amount: 5000, currency: "USD", unit: "PER_SEAT" },
+      from_price: { amount: 500000, currency: "USD", unit: "PER_SEAT" },
     });
   });
 
@@ -54,7 +54,7 @@ describe("training translators", () => {
 
   it("treats free or zero prices as no price, and shortens summaries", () => {
     expect(toPrice({ basePrice: 0, finalPrice: 0, currency: "usd", unit: "PER_SEAT", isFree: true })).toBeNull();
-    expect(toPrice({ basePrice: 10, finalPrice: 12.4, currency: "usd", unit: "WEIRD" })).toEqual({ amount: 12, currency: "USD", unit: "PER_SEAT" });
+    expect(toPrice({ basePrice: 10, finalPrice: 12.4, currency: "usd", unit: "WEIRD" })).toEqual({ amount: 1240, currency: "USD", unit: "PER_SEAT" });
     expect(summaryOf("First line. Second line.")).toBe("First line.");
     expect(summaryOf("x".repeat(200))).toHaveLength(160);
   });
@@ -79,7 +79,7 @@ describe("enrolments and notifications", () => {
       items: [toLearnerEnrolment({ ...e, cohort: withLink }, now), toLearnerEnrolment({ ...e, id: "en2", cohort: { ...cohort, training } }, now)],
     });
     expect(list.items[0]).toMatchObject({
-      enrolment: { payment_id: null, status: "CONFIRMED", price: { amount: 5000 } },
+      enrolment: { payment_id: null, status: "CONFIRMED", price: { amount: 500000 } },
       next_session: { join_url: "https://zoom.us/j/1" },
       checklist: null,
     });

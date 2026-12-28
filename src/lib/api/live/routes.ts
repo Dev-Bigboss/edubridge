@@ -19,6 +19,9 @@ import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
 import type { CohortInput } from "@/lib/api/schemas/cohort";
 import { freshFile } from "./files";
+import { toAdminPage, toAdminRow, toLearnerPayments, toPaymentDetail, type BackendPayment } from "./payments";
+import { diffExceptions, readNotice, toAvailability, toExceptions, toWeeklyBody, writeNotice, type BackendHours } from "./hours";
+import type { AvailabilityInput } from "@/lib/api/schemas/bookings";
 import { clearDraft, missingSteps, readDraft, saveStep, stepsFor, toState as toOnboardingState, toSubmitBody, writeDraft } from "./onboarding";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
@@ -895,4 +898,65 @@ on("sessions", "PUT", "/sessions/{id}/attendance", async ({ id }, { body }) => {
     },
   });
   return sessionDetail(id);
+});
+
+/* ------------------------------ instructor hours ------------------------------ */
+
+async function hoursFor(userId: string, signal?: AbortSignal) {
+  const { data } = await backend<BackendHours>("/one-on-one/availability", { signal });
+  return { availability: toAvailability(data, readNotice(userId)) };
+}
+
+on("sessions", "GET", "/teach/availability", async (_, { signal }) => {
+  const { user } = await currentUser(signal);
+  return hoursFor(user.id, signal);
+});
+
+on("sessions", "PUT", "/teach/availability", async (_, { body }) => {
+  const { user } = await currentUser();
+  const wanted = body as AvailabilityInput;
+  await backend("/one-on-one/availability", { method: "PUT", body: toWeeklyBody(wanted) });
+  const { data } = await backend<BackendHours>("/one-on-one/availability");
+  const { remove, add } = diffExceptions(data.exceptions, toExceptions(wanted));
+  for (const id of remove) {
+    await backend(`/one-on-one/availability/exceptions/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+  for (const e of add) {
+    await backend("/one-on-one/availability/exceptions", { method: "POST", body: e });
+  }
+  writeNotice(user.id, wanted.notice_hours);
+  return hoursFor(user.id);
+});
+
+/* ---------------------------------- payments ---------------------------------- */
+
+on("enrolments", "GET", "/me/payments", async (_, { signal }) => {
+  const { data } = await backend<BackendPayment[]>("/payments", { query: { limit: 100, sort: "createdAt:desc" }, signal });
+  return { items: toLearnerPayments(data ?? []) };
+});
+
+on("enrolments", "GET", "/payments/{id}", async ({ id }, { signal }) => {
+  const { data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(id)}`, { signal });
+  return toPaymentDetail(data);
+});
+
+on("admin", "GET", "/admin/payments", async (_, { query = {}, signal }) => {
+  const page = Number(query.cursor ?? 1) || 1;
+  const q = typeof query.q === "string" && query.q.trim() ? query.q.trim() : undefined;
+  const { data, meta } = await backend<BackendPayment[]>("/payments", {
+    query: { page, limit: 25, sort: "createdAt:desc", search: q ? `customerEmail:${q}` : undefined },
+    signal,
+  });
+  const more = meta ? meta.page < meta.totalPages : false;
+  return toAdminPage(data ?? [], meta?.total ?? data?.length ?? 0, more ? String(page + 1) : null, query.status as string | undefined);
+});
+
+on("admin", "POST", "/admin/payments/{id}/refund", async ({ id }, { body }) => {
+  // The backend refunds money only; cancelling the seat isn't on it yet.
+  const b = body as { amount: number; reason: string };
+  const { data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(id)}/refund`, {
+    method: "POST",
+    body: { amount: b.amount, reason: b.reason },
+  });
+  return { payment: toAdminRow(data) };
 });

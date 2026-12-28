@@ -1,7 +1,7 @@
 import { EDUCATION_LEVELS } from "@/lib/domain/enums";
 import type { CategoryInput, MetadataField, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
-import { slugify, toPrice, type BackendTraining } from "./trainings";
+import { slugify, toMajor, toMinor, toPrice, type BackendTraining } from "./trainings";
 
 /**
  * Admin translators: catalogue management, users and approvals, pricing rules.
@@ -116,7 +116,7 @@ export function toAdminTraining(t: BackendTraining) {
       headline: null,
       custom_rate:
         i.customRate && i.customRate > 0
-          ? { amount: Math.round(i.customRate), currency: t.pricing?.currency ?? "USD", unit: (t.pricing?.unit ?? "PER_HOUR") as "PER_HOUR" }
+          ? { amount: toMinor(i.customRate, t.pricing?.currency ?? "USD"), currency: t.pricing?.currency ?? "USD", unit: (t.pricing?.unit ?? "PER_HOUR") as "PER_HOUR" }
           : null,
     })),
     price_override: override,
@@ -139,9 +139,9 @@ export function toTrainingBody(input: TrainingInput, existingMetadata?: Record<s
     level: input.level,
     language: input.language,
     metadata: { ...kept, ...input.metadata, [SUMMARY_KEY]: input.summary },
-    instructors: input.instructors.map((i) => ({ instructorId: i.instructor_id, customRate: i.custom_rate?.amount ?? null })),
+    instructors: input.instructors.map((i) => ({ instructorId: i.instructor_id, customRate: i.custom_rate ? toMajor(i.custom_rate.amount, i.custom_rate.currency) : null })),
     pricing: input.price_override
-      ? { price: input.price_override.amount, unit: input.price_override.unit, currency: input.price_override.currency }
+      ? { price: toMajor(input.price_override.amount, input.price_override.currency), unit: input.price_override.unit, currency: input.price_override.currency }
       : null,
   };
 }
@@ -328,7 +328,7 @@ export function toPricingRule(r: BackendRule) {
     modality_id: r.modalityId ?? "",
     category_id: r.categoryId ?? "",
     unit: (["PER_SEAT", "PER_SESSION", "PER_HOUR"].includes(r.unit) ? r.unit : "PER_SEAT") as "PER_SEAT",
-    amount: Math.round(r.price),
+    amount: toMinor(r.price, r.currency ?? "USD"),
     currency: (r.currency ?? "USD").toUpperCase(),
     effective_from: r.effectiveFrom,
     effective_to: r.effectiveTo,
@@ -344,7 +344,7 @@ export function toRuleBody(input: NewPricingRule) {
     modalityId: input.modality_id,
     categoryId: input.category_id,
     unit: input.unit,
-    price: input.amount,
+    price: toMajor(input.amount, input.currency),
     currency: input.currency,
     effectiveFrom: input.effective_from,
     active: true,
