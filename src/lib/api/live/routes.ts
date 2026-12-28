@@ -19,6 +19,8 @@ import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
 import type { CohortInput } from "@/lib/api/schemas/cohort";
 import { freshFile } from "./files";
+import { diffExceptions, readNotice, toAvailability, toExceptions, toWeeklyBody, writeNotice, type BackendHours } from "./hours";
+import type { AvailabilityInput } from "@/lib/api/schemas/bookings";
 import { clearDraft, missingSteps, readDraft, saveStep, stepsFor, toState as toOnboardingState, toSubmitBody, writeDraft } from "./onboarding";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
@@ -895,4 +897,32 @@ on("sessions", "PUT", "/sessions/{id}/attendance", async ({ id }, { body }) => {
     },
   });
   return sessionDetail(id);
+});
+
+/* ------------------------------ instructor hours ------------------------------ */
+
+async function hoursFor(userId: string, signal?: AbortSignal) {
+  const { data } = await backend<BackendHours>("/one-on-one/availability", { signal });
+  return { availability: toAvailability(data, readNotice(userId)) };
+}
+
+on("sessions", "GET", "/teach/availability", async (_, { signal }) => {
+  const { user } = await currentUser(signal);
+  return hoursFor(user.id, signal);
+});
+
+on("sessions", "PUT", "/teach/availability", async (_, { body }) => {
+  const { user } = await currentUser();
+  const wanted = body as AvailabilityInput;
+  await backend("/one-on-one/availability", { method: "PUT", body: toWeeklyBody(wanted) });
+  const { data } = await backend<BackendHours>("/one-on-one/availability");
+  const { remove, add } = diffExceptions(data.exceptions, toExceptions(wanted));
+  for (const id of remove) {
+    await backend(`/one-on-one/availability/exceptions/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+  for (const e of add) {
+    await backend("/one-on-one/availability/exceptions", { method: "POST", body: e });
+  }
+  writeNotice(user.id, wanted.notice_hours);
+  return hoursFor(user.id);
 });
