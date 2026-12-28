@@ -19,13 +19,14 @@ import type { CategoryInput, TrainingInput } from "@/lib/api/schemas/catalog";
 import type { NewPricingRule } from "@/lib/api/schemas/pricing";
 import type { CohortInput } from "@/lib/api/schemas/cohort";
 import { freshFile } from "./files";
-import { toAdminPage, toAdminRow, toLearnerPayments, toPaymentDetail, type BackendPayment } from "./payments";
+import { FREE_PAYMENT, LAST_PAYMENT, lastCheckout, rememberCheckout, toAdminPage, toAdminRow, toLearnerPayments, toPayment, toPaymentDetail, type BackendPayment } from "./payments";
+import { toBooking, toResponse, toSlots, type BackendBooking, type BackendSlots, type People } from "./bookings";
 import { diffExceptions, readNotice, toAvailability, toExceptions, toWeeklyBody, writeNotice, type BackendHours } from "./hours";
 import type { AvailabilityInput } from "@/lib/api/schemas/bookings";
 import { clearDraft, missingSteps, readDraft, saveStep, stepsFor, toState as toOnboardingState, toSubmitBody, writeDraft } from "./onboarding";
 import { searchCatalog } from "@/lib/domain/catalog";
 import type { CatalogSort } from "@/lib/api/schemas/catalog";
-import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, toPrice, type BackendCohort, type BackendPricing, type BackendTraining } from "./trainings";
+import { toCard, toDetail, toLearnerEnrolment, toNotification, toPublicCohort, visibleCohorts, toPrice, toMinor, type BackendCohort, type BackendPricing, type BackendTraining } from "./trainings";
 import { clearSession, getAccessToken, getHints, getRefreshToken, saveSession, updateHints, type SessionHints } from "./tokens";
 
 /**
@@ -763,16 +764,19 @@ async function checkoutView(cohortId: string, signal?: AbortSignal) {
         ? ("NOT_OPEN" as const)
         : new Date(cohort.enrolmentDeadline) < new Date()
           ? ("DEADLINE_PASSED" as const)
-          : // Paid seats need payments, which the backend doesn't have yet.
-            free
+          : pricing
             ? null
             : ("NO_PRICE" as const);
-  return { cohort, training, free, blocked };
+  return { cohort, training, free, blocked, price: toPrice(pricing) };
 }
 
 on("enrolments", "GET", "/checkout/cohorts/{id}", async ({ id }, { signal }) => {
-  const { cohort, training, free, blocked } = await checkoutView(id, signal);
-  return { cohort: toPublicCohort(cohort, training), training: toCard(training), breakdown: null, blocked, free: free && !blocked };
+  const { cohort, training, free, blocked, price } = await checkoutView(id, signal);
+  // The backend works out the final amount at checkout; this is the listed price for one seat.
+  const breakdown = price && !free
+    ? { currency: price.currency, unit_price: price, quantity: 1, duration_min: null, subtotal: price.amount, discount: 0, tax: 0, total: price.amount }
+    : null;
+  return { cohort: toPublicCohort(cohort, training), training: toCard(training), breakdown, blocked, free: free && !blocked };
 });
 
 on("enrolments", "POST", "/me/enrolments", async (_, { body }) => {
@@ -936,8 +940,50 @@ on("enrolments", "GET", "/me/payments", async (_, { signal }) => {
 });
 
 on("enrolments", "GET", "/payments/{id}", async ({ id }, { signal }) => {
-  const { data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(id)}`, { signal });
-  return toPaymentDetail(data);
+  const paymentId = id === LAST_PAYMENT ? lastCheckout() : id;
+  if (!paymentId) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that payment." });
+  let { data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(paymentId)}`, { signal });
+  if (["pending", "processing", "authorized"].includes(data.status)) {
+    // Coming back from Stripe proves nothing; ask the backend to check with Stripe now.
+    try {
+      ({ data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(data.reference)}/verify`, { method: "POST", signal }));
+    } catch {
+      /* keep the stored status; the page asks again */
+    }
+  }
+  const detail = toPaymentDetail(data);
+  const cohortId = detail.cohort_id;
+  if (cohortId) {
+    const [{ data: cohort }, { data: mine }] = await Promise.all([
+      backend<BackendCohort>(`/cohorts/${encodeURIComponent(cohortId)}`, { signal }),
+      backend<BackendEnrolment[]>("/enrolments/me", { query: { limit: 100 }, signal }),
+    ]);
+    const enrolment = (mine ?? []).find((e) => e.cohortId === cohortId && e.status === "CONFIRMED");
+    detail.training_slug = cohort.trainingId;
+    detail.enrolment = enrolment ? toLearnerEnrolment(enrolment).enrolment : null;
+    if (enrolment) detail.payment.enrolment_id = detail.enrolment?.id ?? null;
+  }
+  return detail;
+});
+
+on("enrolments", "POST", "/checkout/sessions", async (_, { body }) => {
+  const cohortId = (body as { cohort_id: string }).cohort_id;
+  const { blocked } = await checkoutView(cohortId);
+  if (blocked) throw new ApiError(409, { code: blocked, message: "You can't join this cohort right now." });
+  const origin = window.location.origin;
+  const { data } = await backend<{ freeEnrolment: boolean; payment?: BackendPayment & { checkoutUrl?: string } }>(
+    `/cohorts/${encodeURIComponent(cohortId)}/checkout`,
+    {
+      method: "POST",
+      body: { callbackUrl: `${origin}/checkout/return?payment_id=${LAST_PAYMENT}`, cancelUrl: `${origin}/checkout/cohort/${cohortId}` },
+    },
+  );
+  if (data.freeEnrolment || !data.payment?.checkoutUrl) {
+    // The backend enrolled for free; go straight to the learner's trainings.
+    return { payment: toPayment({ ...(data.payment ?? FREE_PAYMENT), status: "succeeded" }), checkout_url: `${origin}/learn/trainings` };
+  }
+  rememberCheckout(data.payment.id);
+  return { payment: toPayment(data.payment), checkout_url: data.payment.checkoutUrl };
 });
 
 on("admin", "GET", "/admin/payments", async (_, { query = {}, signal }) => {
@@ -959,4 +1005,147 @@ on("admin", "POST", "/admin/payments/{id}/refund", async ({ id }, { body }) => {
     body: { amount: b.amount, reason: b.reason },
   });
   return { payment: toAdminRow(data) };
+});
+
+/* ------------------------------ one-on-one bookings ------------------------------ */
+
+const viewerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Names for bookings: the training lists its instructors; learners are only ids. */
+async function bookingPeople(list: BackendBooking[], me: { id: string; name: string; role: string }, signal?: AbortSignal) {
+  const trainings = new Map<string, BackendTraining | null>();
+  // Admins can read the user list; others only know their own name.
+  const names = new Map<string, string>();
+  if (me.role === "ADMIN") {
+    try {
+      for (const u of await allUsers(signal)) names.set(u.id, u.name);
+    } catch {
+      /* names stay generic */
+    }
+  }
+  await Promise.all(
+    [...new Set(list.map((b) => b.trainingId))].map(async (id) => {
+      try {
+        trainings.set(id, (await backend<BackendTraining>(`/trainings/${encodeURIComponent(id)}`, { signal })).data);
+      } catch {
+        trainings.set(id, null);
+      }
+    }),
+  );
+  return (b: BackendBooking): People => {
+    const t = trainings.get(b.trainingId);
+    const i = (t?.instructors ?? []).find((x) => (x.instructor?.id ?? x.instructorId) === b.instructorId);
+    return {
+      instructor: i ? { id: b.instructorId, name: i.instructor?.name ?? "Instructor", avatar_url: i.instructor?.profileImageUrl ?? null } : null,
+      learnerName: b.learnerId === me.id ? me.name : (names.get(b.learnerId) ?? null),
+    };
+  };
+}
+
+async function bookingList(signal?: AbortSignal) {
+  const [{ user }, { data }] = await Promise.all([
+    currentUser(signal),
+    backend<BackendBooking[]>("/one-on-one/bookings", { query: { timezone: viewerZone(), limit: 100 }, signal }),
+  ]);
+  const list = (data ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const people = await bookingPeople(list, user, signal);
+  return { items: list.map((b) => toBooking(b, people(b))) };
+}
+
+async function bookingById(id: string, signal?: AbortSignal) {
+  const [{ user }, { data }] = await Promise.all([
+    currentUser(signal),
+    backend<BackendBooking>(`/one-on-one/bookings/${encodeURIComponent(id)}`, { query: { timezone: viewerZone() }, signal }),
+  ]);
+  const people = (await bookingPeople([data], user, signal))(data);
+  if (data.paymentId) {
+    // Until Stripe confirms the hold, the request isn't with the instructor yet.
+    try {
+      let { data: pay } = await backend<BackendPayment>(`/payments/${encodeURIComponent(data.paymentId)}`, { signal });
+      if (pay.status === "pending" || pay.status === "processing") {
+        ({ data: pay } = await backend<BackendPayment>(`/payments/${encodeURIComponent(pay.reference)}/verify`, { method: "POST", signal }));
+      }
+      people.paymentStatus = toPayment(pay).status;
+    } catch {
+      /* the booking status alone is enough to show */
+    }
+  }
+  return toBooking(data, people);
+}
+
+on("sessions", "GET", "/trainings/{id}/slots", async ({ id }, { query = {}, signal }) => {
+  const days = Math.min(60, Number(query.days ?? 28) || 28);
+  const from = new Date();
+  const to = new Date(from.getTime() + days * 86_400_000);
+  const { data } = await backend<BackendSlots>("/one-on-one/slots", {
+    query: {
+      trainingId: id,
+      instructorId: query.instructor_id as string,
+      durationMinutes: Number(query.duration_min ?? 60),
+      timezone: viewerZone(),
+      fromUtc: from.toISOString(),
+      toUtc: to.toISOString(),
+    },
+    signal,
+  });
+  return toSlots(data);
+});
+
+on("sessions", "GET", "/bookings/quote", async (_, { query = {}, signal }) => {
+  const durationMin = Number(query.duration_min ?? 60);
+  const training = await publishedTraining(query.training_id as string, signal);
+  const link = (training.instructors ?? []).find((i) => (i.instructor?.id ?? i.instructorId) === query.instructor_id);
+  const rate = link?.customRate && link.customRate > 0 ? link.customRate : training.pricing?.finalPrice;
+  const currency = (training.pricing?.currency || "USD").toUpperCase();
+  if (!rate) throw new ApiError(409, { code: "NO_PRICE", message: "This instructor hasn't set a price yet." });
+  const perHour = toMinor(rate, currency);
+  const total = Math.round((perHour * durationMin) / 60);
+  return {
+    breakdown: {
+      currency,
+      unit_price: { amount: perHour, currency, unit: "PER_HOUR" as const },
+      quantity: 1,
+      duration_min: durationMin,
+      subtotal: total,
+      discount: 0,
+      tax: 0,
+      total,
+    },
+    expiry_hours: 24,
+  };
+});
+
+on("sessions", "POST", "/bookings", async (_, { body }) => {
+  const b = body as { training_id: string; instructor_id: string; start_utc: string; duration_min: number; note: string | null };
+  const origin = window.location.origin;
+  const end = new Date(Date.parse(b.start_utc) + b.duration_min * 60_000).toISOString();
+  const { data } = await backend<{ id: string; payment?: BackendPayment & { checkoutUrl?: string } }>("/one-on-one/bookings", {
+    method: "POST",
+    body: {
+      trainingId: b.training_id,
+      instructorId: b.instructor_id,
+      startUtc: b.start_utc,
+      endUtc: end,
+      learnerNotes: b.note,
+      callbackUrl: `${origin}/learn/bookings`,
+      cancelUrl: `${origin}/trainings/${b.training_id}?cancelled=1`,
+    },
+  });
+  const booking = await bookingById(data.id);
+  return { booking, checkout_url: data.payment?.checkoutUrl ?? `${origin}/learn/bookings/${data.id}` };
+});
+
+on("sessions", "GET", "/me/bookings", async (_, { signal }) => bookingList(signal));
+on("sessions", "GET", "/teach/bookings", async (_, { signal }) => bookingList(signal));
+on("admin", "GET", "/admin/bookings", async (_, { signal }) => bookingList(signal));
+on("sessions", "GET", "/bookings/{id}", async ({ id }, { signal }) => ({ booking: await bookingById(id, signal) }));
+
+on("sessions", "POST", "/bookings/{id}/{action}", async ({ id, action }, { body }) => {
+  const current = await bookingById(id);
+  const call = toResponse(action, (body ?? {}) as Record<string, unknown>, current.duration_min);
+  if (!call) {
+    throw new ApiError(501, { code: "NOT_AVAILABLE", message: "Rescheduling and cancelling sessions are coming soon." });
+  }
+  await backend(`/one-on-one/bookings/${encodeURIComponent(id)}/${call.who}-response`, { method: "POST", body: call.body });
+  return { booking: await bookingById(id) };
 });

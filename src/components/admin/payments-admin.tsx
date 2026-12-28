@@ -152,7 +152,7 @@ export function PaymentsAdmin() {
                     </td>
                     <td className={td}>
                       <span className="text-heading">{p.description}</span>
-                      {p.enrolment_status !== "CONFIRMED" && p.captured_at && <span className="block text-sm">{t("enrolmentEnded")}</span>}
+                      {p.enrolment_status && p.enrolment_status !== "CONFIRMED" && p.captured_at && <span className="block text-sm">{t("enrolmentEnded")}</span>}
                     </td>
                     <td className={`${td} text-right whitespace-nowrap`}>
                       <span className="font-medium text-heading">{formatMoney({ amount: p.breakdown.total, currency: p.breakdown.currency })}</span>
