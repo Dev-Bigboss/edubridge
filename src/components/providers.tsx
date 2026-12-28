@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ImpersonationBanner } from "@/components/layout/impersonation-banner";
 import { Toaster } from "sonner";
 import { ApiError } from "@/lib/api/client";
@@ -35,8 +35,33 @@ function makeQueryClient() {
   });
 }
 
+/**
+ * With mocking off, removes a mock service worker left over from a build that had mocking on.
+ * It would otherwise keep answering API calls in the browser instead of letting them through.
+ * The page it already controls is reloaded once so requests go out normally.
+ */
+async function removeStaleMockWorker() {
+  if (MOCKING || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    const stale = regs.filter((r) => (r.active ?? r.waiting ?? r.installing)?.scriptURL.endsWith("/mockServiceWorker.js"));
+    if (stale.length === 0) return;
+    await Promise.all(stale.map((r) => r.unregister()));
+    const KEY = "edubridge.mock-worker-removed";
+    if (navigator.serviceWorker.controller && !sessionStorage.getItem(KEY)) {
+      sessionStorage.setItem(KEY, String(Date.now()));
+      window.location.reload();
+    }
+  } catch {
+    // Nothing to clean up, or storage is blocked; the app still works on the next visit.
+  }
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
+  useEffect(() => {
+    void removeStaleMockWorker();
+  }, []);
   const [apiReady, setApiReady] = useState(!MOCKING);
   const markReady = useCallback(() => setApiReady(true), []);
 
