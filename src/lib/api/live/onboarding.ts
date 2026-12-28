@@ -1,6 +1,7 @@
 import { LEARNER_STEPS, INSTRUCTOR_STEPS } from "@/lib/api/schemas/onboarding";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
-import { fileById } from "./files";
+import { ApiError } from "@/lib/api/client-error";
+import { fileById, fileLink } from "./files";
 
 /**
  * Our onboarding saves step by step (ONB-2, ONB-3, ONB-6). The backend takes everything in one
@@ -89,7 +90,7 @@ export function missingSteps(role: Role, draft: Draft) {
 }
 
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
-const fileUrl = (id: unknown) => fileById(id as string)?.url ?? null;
+const fileUrl = (id: unknown) => fileLink(id as string);
 
 /** The single request the backend wants, built from the saved steps. */
 export function toSubmitBody(role: Role, draft: Draft) {
@@ -121,6 +122,15 @@ export function toSubmitBody(role: Role, draft: Draft) {
     { id: v.id_document_file_id, type: "PHOTO_ID" },
     ...((v.credential_file_ids as string[]) ?? []).map((id) => ({ id, type: "CERTIFICATE" })),
   ];
+  const photoId = fileUrl(v.id_document_file_id);
+  if (!photoId) {
+    // The file list lives in the browser that uploaded it; another browser or cleared storage loses it.
+    throw new ApiError(422, {
+      code: "ONBOARDING_INCOMPLETE",
+      message: "Please upload your photo ID again in the verification step, then submit.",
+      field_errors: { steps: ["verification"] },
+    });
+  }
   return {
     ...common,
     headline: p.headline,

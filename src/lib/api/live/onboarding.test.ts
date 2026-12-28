@@ -48,6 +48,27 @@ describe("instructor onboarding", () => {
   });
 });
 
+describe("instructor documents", () => {
+  const base = (): Draft => {
+    let d: Draft = { sections: {}, completed_steps: [] };
+    d = saveStep(d, "verification", { id_document_file_id: "f-id", credential_file_ids: ["f-cert"] });
+    return d;
+  };
+
+  it("sends private uploads (no URL) as download links by storage key", () => {
+    rememberFile({ ...file("f-id", "ID_DOCUMENT"), url: null }, "private/id-documents/a b.png");
+    rememberFile({ ...file("f-cert", "CREDENTIAL"), url: null }, "private/credentials/c.pdf");
+    const body = toSubmitBody("INSTRUCTOR", base()) as { credentialUrls: { credentialUrl: string; documentType: string }[] };
+    expect(body.credentialUrls).toHaveLength(2);
+    expect(body.credentialUrls[0].documentType).toBe("PHOTO_ID");
+    expect(body.credentialUrls[0].credentialUrl).toMatch(/\/files\/download\?key=private%2Fid-documents%2Fa%20b\.png$/);
+  });
+
+  it("asks for the photo ID again when this browser doesn't know the file", () => {
+    expect(() => toSubmitBody("INSTRUCTOR", base())).toThrow(/photo ID again/);
+  });
+});
+
 describe("learner onboarding", () => {
   it("survives a reload and maps goals and background", () => {
     let d = saveStep({ sections: {}, completed_steps: [] }, "goals", {
