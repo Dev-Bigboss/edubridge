@@ -2,13 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { FormError } from "@/components/auth/auth-card";
 import { AvatarUpload } from "@/components/uploads/avatar-upload";
 import { Field, Input } from "@/components/ui/field";
 import { Select, Textarea } from "@/components/ui/select";
 import { useSaveSection } from "@/lib/api/hooks/onboarding";
+import { useSession } from "@/lib/auth/session";
 import { InstructorProfileInput, ProfileInput } from "@/lib/api/schemas/onboarding";
 import type { StoredFile } from "@/lib/api/schemas/uploads";
 import { countryOptions, guessCountry, timeZoneOptions } from "@/lib/domain/places";
@@ -23,6 +24,8 @@ export function ProfileStep({ state, onDone, onLater, instructor }: StepProps & 
   const t = useTranslations("onboarding.profile");
   const saved = state.sections.profile;
   const save = useSaveSection("profile");
+  // Before this step is saved, start from the name given at sign-up.
+  const accountName = useSession().data?.name ?? "";
   const [avatar, setAvatar] = useState<StoredFile | null>(saved?.avatar ?? null);
   const countries = useMemo(() => countryOptions(), []);
   const zones = useMemo(() => timeZoneOptions(), []);
@@ -31,7 +34,7 @@ export function ProfileStep({ state, onDone, onLater, instructor }: StepProps & 
     resolver: zodResolver((instructor ? InstructorProfileInput : ProfileInput) as typeof InstructorProfileInput),
     mode: "onTouched",
     defaultValues: {
-      name: saved?.name ?? "",
+      name: saved?.name || accountName,
       avatar_file_id: saved?.avatar?.id ?? null,
       // A brand-new UTC default usually means "we didn't know"; the browser's zone is a better start.
       timezone: saved?.timezone && saved.timezone !== "UTC" ? saved.timezone : browserTimeZone(),
@@ -41,6 +44,12 @@ export function ProfileStep({ state, onDone, onLater, instructor }: StepProps & 
     },
   });
   const { errors } = form.formState;
+  // The session can arrive after the form mounts; fill the name then, unless the user has typed.
+  useEffect(() => {
+    if (accountName && !form.getValues("name") && !form.getFieldState("name").isDirty) {
+      form.setValue("name", accountName);
+    }
+  }, [accountName, form]);
   const name = useWatch({ control: form.control, name: "name" });
   const bio = useWatch({ control: form.control, name: "bio" }) ?? "";
 
