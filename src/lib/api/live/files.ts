@@ -1,6 +1,6 @@
 import type { StoredFile } from "@/lib/api/schemas/uploads";
 import type { UploadPurpose } from "@/lib/domain/uploads";
-import { backend } from "./backend";
+import { BACKEND_URL, backend } from "./backend";
 
 /**
  * Uploads to the live backend. It takes the file in one multipart request (no signed PUT) and
@@ -53,6 +53,18 @@ export function fileById(id: string | null | undefined): StoredFile | null {
 
 /** Storage key for a file uploaded from this browser, for a fresh signed link. */
 export const fileKey = (id: string) => readAll()[id]?.key ?? null;
+
+/**
+ * A lasting link for the backend to store. Private uploads come back without a URL, so point at
+ * the download route by storage key (the backend checks access when it is opened).
+ */
+export function fileLink(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const found = readAll()[id];
+  if (!found) return null;
+  if (found.url) return found.url;
+  return found.key ? `${BACKEND_URL}/files/download?key=${encodeURIComponent(found.key)}` : null;
+}
 
 /** Private files need a short-lived link; public ones keep their URL. */
 export async function freshFile(id: string, signal?: AbortSignal): Promise<StoredFile | null> {
