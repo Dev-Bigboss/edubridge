@@ -12,6 +12,7 @@ import {
   toCategoryBody,
   toOnboardingSections,
   toPricingRule,
+  toRuleBody,
   toTrainingBody,
   SUMMARY_KEY,
   type BackendUser,
@@ -37,7 +38,7 @@ describe("categories", () => {
 describe("admin trainings", () => {
   it("maps a backend training to our admin shape and back, keeping the summary", () => {
     const res = TrainingResponse.parse({ training: toAdminTraining(training) });
-    expect(res.training).toMatchObject({ status: "PUBLISHED", instructors: [{ name: "Sola Taiwo", custom_rate: { amount: 5000 } }] });
+    expect(res.training).toMatchObject({ status: "PUBLISHED", instructors: [{ name: "Sola Taiwo", custom_rate: { amount: 500000 } }] });
     // INSTRUCTOR_RATE is not an override.
     expect(res.training.price_override).toBeNull();
 
@@ -99,7 +100,12 @@ describe("pricing rules", () => {
     const rule = { id: "r1", modalityId: "m1", categoryId: "c1", price: 4500, currency: "usd", unit: "PER_SEAT", effectiveFrom: "2026-12-01T00:00:00Z", effectiveTo: null };
     expect(isCategoryRule(rule)).toBe(true);
     expect(isCategoryRule({ ...rule, trainingId: "t1" })).toBe(false);
-    expect(PricingRule.parse(toPricingRule(rule))).toMatchObject({ amount: 4500, currency: "USD" });
+    expect(PricingRule.parse(toPricingRule(rule))).toMatchObject({ amount: 450000, currency: "USD" });
+  });
+
+  it("sends prices back in whole units", () => {
+    const body = toRuleBody({ modality_id: "m1", category_id: "c1", unit: "PER_HOUR", amount: 11050, currency: "USD", effective_from: "2027-01-01" });
+    expect(body.price).toBe(110.5);
   });
 });
 

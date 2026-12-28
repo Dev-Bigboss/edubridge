@@ -1,3 +1,4 @@
+import { minorDigits } from "@/lib/domain/money";
 import { TRAINING_LEVELS, type TrainingLevel } from "@/lib/domain/enums";
 import { WEEKDAYS, type Weekday } from "@/lib/api/schemas/cohort";
 
@@ -77,9 +78,16 @@ function level(raw: string): TrainingLevel {
 }
 
 /** Our price shape needs a positive whole amount; free and missing prices become null. */
+/**
+ * The backend prices in whole currency units (110 = $110.00); our Money is minor units (cents).
+ * Checked against the seeded catalogue on 28 Dec 2026.
+ */
+export const toMinor = (major: number, currency = "USD") => Math.round(major * 10 ** minorDigits(currency.toUpperCase()));
+export const toMajor = (minor: number, currency = "USD") => minor / 10 ** minorDigits(currency.toUpperCase());
+
 export function toPrice(p: BackendPricing | null | undefined) {
   if (!p || p.isFree) return null;
-  const amount = Math.round(p.finalPrice);
+  const amount = toMinor(p.finalPrice, p.currency || "USD");
   if (!(amount > 0)) return null;
   const unit = (UNITS as readonly string[]).includes(p.unit) ? (p.unit as (typeof UNITS)[number]) : "PER_SEAT";
   return { amount, currency: (p.currency || "USD").toUpperCase(), unit };
