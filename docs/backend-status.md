@@ -27,7 +27,7 @@ API: https://edulms.waheedianho.com.ng/api/v1. Tested end to end with the seed d
 
 ## Changes needed
 
-- Return learner and instructor names on bookings.
+- Return learner and instructor names on bookings. `GET /one-on-one/bookings` and `GET /one-on-one/bookings/{id}` only send `learnerId` and `instructorId`. Please add `learner { id, name }` and `instructor { id, name }`, like `training { id, title }`.
 - Document the unit for each money field. Prices are whole units; payments are minor units.
 - Return a link for private uploads that admins can open (credential files).
 - Sign-in in cookies instead of the response body (later).
