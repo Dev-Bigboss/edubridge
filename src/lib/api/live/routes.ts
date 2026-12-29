@@ -943,7 +943,9 @@ on("enrolments", "GET", "/payments/{id}", async ({ id }, { signal }) => {
   const paymentId = id === LAST_PAYMENT ? lastCheckout() : id;
   if (!paymentId) throw new ApiError(404, { code: "NOT_FOUND", message: "We couldn't find that payment." });
   let { data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(paymentId)}`, { signal });
-  if (["pending", "processing", "authorized"].includes(data.status)) {
+  // Cohort seats are charged at once, so verify is safe there; booking holds must not be verified (see bookingById).
+  const isHold = data.metadata?.type === "ONE_ON_ONE_BOOKING" || !!data.metadata?.bookingId;
+  if (!isHold && ["pending", "processing"].includes(data.status)) {
     // Coming back from Stripe proves nothing; ask the backend to check with Stripe now.
     try {
       ({ data } = await backend<BackendPayment>(`/payments/${encodeURIComponent(data.reference)}/verify`, { method: "POST", signal }));
@@ -1058,13 +1060,13 @@ async function bookingById(id: string, signal?: AbortSignal) {
     backend<BackendBooking>(`/one-on-one/bookings/${encodeURIComponent(id)}`, { query: { timezone: viewerZone() }, signal }),
   ]);
   const people = (await bookingPeople([data], user, signal))(data);
-  if (data.paymentId) {
+  // Only the learner can read their payment.
+  if (data.paymentId && data.learnerId === user.id) {
     // Until Stripe confirms the hold, the request isn't with the instructor yet.
     try {
-      let { data: pay } = await backend<BackendPayment>(`/payments/${encodeURIComponent(data.paymentId)}`, { signal });
-      if (pay.status === "pending" || pay.status === "processing") {
-        ({ data: pay } = await backend<BackendPayment>(`/payments/${encodeURIComponent(pay.reference)}/verify`, { method: "POST", signal }));
-      }
+      // Never call verify on a booking hold: on 29 Dec 2026 it marked an authorised (not yet
+      // captured) hold as "failed", which then can't be captured. Read the stored status only.
+      const { data: pay } = await backend<BackendPayment>(`/payments/${encodeURIComponent(data.paymentId)}`, { signal });
       people.paymentStatus = toPayment(pay).status;
     } catch {
       /* the booking status alone is enough to show */
@@ -1146,6 +1148,17 @@ on("sessions", "POST", "/bookings/{id}/{action}", async ({ id, action }, { body 
   if (!call) {
     throw new ApiError(501, { code: "NOT_AVAILABLE", message: "Rescheduling and cancelling sessions are coming soon." });
   }
-  await backend(`/one-on-one/bookings/${encodeURIComponent(id)}/${call.who}-response`, { method: "POST", body: call.body });
+  try {
+    await backend(`/one-on-one/bookings/${encodeURIComponent(id)}/${call.who}-response`, { method: "POST", body: call.body });
+  } catch (err) {
+    // Their capture errors name Stripe internals; say what it means for the person instead.
+    if (err instanceof ApiError && err.status === 400 && /payment|capture|stripe/i.test(err.message)) {
+      throw new ApiError(409, {
+        code: "PAYMENT_NOT_READY",
+        message: "The learner's payment hasn't been confirmed yet, so this session can't be accepted right now. Try again later, or decline the request.",
+      });
+    }
+    throw err;
+  }
   return { booking: await bookingById(id) };
 });
