@@ -201,6 +201,7 @@ export function toDetail(t: BackendTraining, cohorts: BackendCohort[]) {
   const isOneOnOne = t.modality?.code === "ONE_ON_ONE";
   return {
     ...toCard(t, next),
+    free_sessions: isOneOnOne && !!t.pricing && (t.pricing.isFree === true || t.pricing.finalPrice <= 0),
     description: t.description,
     details: Object.entries(t.metadata ?? {})
       .filter(([k]) => !k.startsWith("_"))

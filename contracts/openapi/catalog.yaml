@@ -363,6 +363,7 @@ components:
                   - { $ref: "#/components/schemas/PublicInstructor" }
                   - { type: object, required: [price], properties: { price: { oneOf: [{ $ref: "#/components/schemas/Price" }, { type: "null" }] } } }
             cohorts: { type: array, items: { $ref: "./cohorts.yaml#/components/schemas/PublicCohort" } }
+            free_sessions: { type: boolean, description: "1:1 trainings offered at no cost: every instructor can be booked without payment" }
     TrainingInput:
       type: object
       required: [title, summary, description, category_id, modality_id, level, language, duration_hours, thumbnail_file_id, metadata, instructors, price_override]
