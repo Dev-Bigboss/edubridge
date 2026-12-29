@@ -17,16 +17,20 @@ Tick items off, or move them into the backend guide once they're handled.
 
 ## Check when wiring the real API
 
-Live backend: https://edu-lms-lqtb.onrender.com/api-docs (spec at `/api-docs/openapi.json`). It does not
+Live backend: https://edulms.waheedianho.com.ng/api-docs (API base `https://edulms.waheedianho.com.ng/api/v1`; the old Render server is retired). It does not
 follow our contracts, so calls go through the adapter in `src/lib/api/live/routes.ts`. Switch modules on
-with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `onboarding` = learner and instructor onboarding; `files` = uploads and signed links; `account` = change password; `sessions` = instructor schedule and attendance. With `auth` live, email confirmation, password reset and sign-in use 6-digit emailed codes, and Google sign-in starts at the backend. With `enrolments` live, free cohorts (pilot) can be joined; paid cohorts say paid enrolment isn't open yet. `enrolments`, `notifications`, `admin`, `onboarding` and `files` need sign-in, so switch them on together with `auth`.
+with `NEXT_PUBLIC_LIVE_MODULES` (now: `auth`; `catalog` = categories, modalities, trainings list and detail, checkout cohort; `enrolments` = My trainings; `notifications` = bell and list). `admin` = admin catalogue, trainings, users and approvals, pricing rules, cohorts. `onboarding` = learner and instructor onboarding; `files` = uploads and signed links; `account` = change password; `sessions` = instructor schedule and attendance. With `auth` live, email confirmation, password reset and sign-in use 6-digit emailed codes, and Google sign-in starts at the backend. With `enrolments` live, free and paid cohorts can be joined (Stripe test mode), and `sessions` also covers one-on-one bookings and availability. `enrolments`, `notifications`, `admin`, `onboarding` and `files` need sign-in, so switch them on together with `auth`.
 
-- [ ] Backend login returns 500 (`QueryFailedError`) even for a wrong email (20 Dec 2026). Ask the backend team.
+- [x] Backend login 500 fixed (29 Dec 2026).
+- [ ] `POST /payments/{reference}/verify` marks authorised booking holds as failed; we skip verify for bookings. Remove the skip once fixed.
+- [ ] Stripe webhook doesn't update payment status; unpaid bookings reach instructors; abandoned checkouts aren't voided.
+- [ ] Bookings lack learner/instructor names; cohort price ($120) differs from catalogue ($300) for Design Systems.
+- [ ] Remove the test data listed in the backend guide (29 Dec section) before launch.
 - [ ] Session is bearer tokens; the refresh token sits in localStorage. Ask for httpOnly cookies before launch.
 - [ ] No terms/privacy consent on register (ONB-4); `consent_required` is always false for now.
 - [ ] Email verification and password reset use a 6-digit emailed code, not a link: those screens need a code step.
 - [ ] `/users/me` has no role; roles come from the sign-in response. Ask for `roles` and onboarding status on `/users/me`.
-- [ ] Prices: we read `finalPrice: 5000` as cents ($50). Confirm the unit; if it is whole dollars, change `toPrice` in `src/lib/api/live/trainings.ts`.
+- [x] Prices: catalogue and pricing are whole units, payments and bookings are minor units (confirmed 29 Dec; handled by `toMinor`/`toMajor`).
 - [ ] Trainings have no slug or summary; we link by id and use the first sentence of the description. Ask for both.
 - [ ] `GET /trainings/{id}` and `GET /cohorts` answer without a token but the docs say bearer; confirm they stay public for guests.
 - [ ] Cohorts have dated sessions, not a weekly schedule or timezone; we show the pattern in UTC. Ask for the schedule timezone and `minEnrolment` (COH-5).
