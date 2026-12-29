@@ -66,7 +66,9 @@ function Booker({ training, zone }: { training: PublicTrainingDetail; zone: stri
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const priced = training.instructors.filter((i) => i.price);
+  // Free 1:1 trainings: everyone can be booked, nothing is held or charged.
+  const free = !!training.free_sessions;
+  const priced = training.instructors.filter((i) => i.price || free);
   const instructorId = priced.find((i) => i.id === params.get("instructor"))?.id ?? (priced.length === 1 ? priced[0].id : null);
   const [duration, setDuration] = useState(60);
   const [start, setStart] = useState<string | null>(null);
@@ -74,7 +76,7 @@ function Booker({ training, zone }: { training: PublicTrainingDetail; zone: stri
   const [error, setError] = useState<string | null>(null);
 
   const slots = useSlots(training.id, instructorId, duration);
-  const quote = useBookingQuote(training.id, instructorId, duration);
+  const quote = useBookingQuote(training.id, free ? null : instructorId, duration);
   const request = useRequestBooking();
   const hasSlots = (slots.data?.slots.length ?? 0) > 0;
   const instructor = priced.find((i) => i.id === instructorId);
@@ -135,7 +137,7 @@ function Booker({ training, zone }: { training: PublicTrainingDetail; zone: stri
                     <PersonAvatar name={i.name} url={i.avatar_url} />
                     <span className="min-w-0">
                       <span className="block font-medium text-heading">{i.name}</span>
-                      <span className="block text-sm">{formatPriceTag(i.price!, i.price!.unit)}</span>
+                      <span className="block text-sm">{i.price ? formatPriceTag(i.price, i.price.unit) : t("free")}</span>
                     </span>
                   </button>
                 ))}
@@ -199,14 +201,16 @@ function Booker({ training, zone }: { training: PublicTrainingDetail; zone: stri
             </p>
           )}
           <p className="mb-4 text-[15px]">{start ? formatSessionTime(start, zone) : t("noTimeYet")}</p>
-          {quote.data && <BreakdownLines breakdown={quote.data.breakdown} />}
+          {!free && quote.data && <BreakdownLines breakdown={quote.data.breakdown} />}
           <p className="mt-4 flex items-start gap-2 rounded-sm bg-info-soft px-3 py-2.5 text-sm leading-relaxed text-heading">
             <LockKeyhole aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-            {t("hold", { name: instructor?.name ?? t("theInstructor"), hours: quote.data?.expiry_hours ?? 24 })}
+            {free
+              ? t("freeNote", { name: instructor?.name ?? t("theInstructor"), hours: 24 })
+              : t("hold", { name: instructor?.name ?? t("theInstructor"), hours: quote.data?.expiry_hours ?? 24 })}
           </p>
           <FormError message={error} />
-          <Button className="mt-4 w-full" size="lg" disabled={!start || !quote.data} loading={request.isPending} onClick={() => void submit()}>
-            {quote.data && start ? t("submit", { total: formatMoney({ amount: quote.data.breakdown.total, currency: quote.data.breakdown.currency }) }) : t("submitIdle")}
+          <Button className="mt-4 w-full" size="lg" disabled={!start || (!free && !quote.data)} loading={request.isPending} onClick={() => void submit()}>
+            {free && start ? t("submitFree") : quote.data && start ? t("submit", { total: formatMoney({ amount: quote.data.breakdown.total, currency: quote.data.breakdown.currency }) }) : t("submitIdle")}
           </Button>
         </aside>
       </div>

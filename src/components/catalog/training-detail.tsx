@@ -196,8 +196,12 @@ function Detail({ training }: { training: PublicTrainingDetail }) {
                   )}
                   {!isCohort && (
                     <div className="flex flex-col items-start gap-2 sm:items-end">
-                      {i.price && <p className="font-heading text-lg font-semibold text-heading">{formatPriceTag(i.price, i.price.unit)}</p>}
-                      {i.price && (
+                      {i.price ? (
+                        <p className="font-heading text-lg font-semibold text-heading">{formatPriceTag(i.price, i.price.unit)}</p>
+                      ) : (
+                        training.free_sessions && <p className="font-heading text-lg font-semibold text-heading">{t("detail.free")}</p>
+                      )}
+                      {(i.price || training.free_sessions) && (
                         <Button asChild variant="outline">
                           <Link href={`/learn/book/${training.slug}?instructor=${i.id}`} aria-label={t("detail.requestWith", { name: i.name })}>
                             {t("detail.requestSession")}

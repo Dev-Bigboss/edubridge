@@ -1464,7 +1464,8 @@
       "notFoundBody": "It may have been archived or its address changed. If you're already enrolled, you'll still find it under My trainings.",
       "browse": "Browse trainings",
       "requestWith": "Request a session with {name}",
-      "bookingHow": "Pick a time that suits you. Your card is only charged once the instructor accepts."
+      "bookingHow": "Pick a time that suits you. Your card is only charged once the instructor accepts.",
+      "free": "Free"
     },
     "cohort": {
       "with": "With {name}",
@@ -2178,7 +2179,10 @@
       "keepOriginal": "Keep original time",
       "moved": "Session moved. Your calendar invite is updated.",
       "kept": "The original time stands."
-    }
+    },
+    "free": "Free",
+    "freeNote": "This session is free. {name} has {hours} hours to accept; nothing is charged.",
+    "submitFree": "Request free session"
   },
   "recordings": {
     "title": "Recordings",

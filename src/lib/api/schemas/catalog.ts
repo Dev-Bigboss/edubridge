@@ -199,6 +199,8 @@ export const PublicTrainingDetail = PublicTrainingCard.extend({
   instructors: z.array(PublicInstructor.extend({ price: PriceSchema.nullable() })),
   /** Cohort trainings: cohorts a learner can see (OPEN, FULL, CLOSED, IN_PROGRESS), soonest first. */
   cohorts: z.array(PublicCohort),
+  /** 1:1 trainings offered at no cost: instructors are bookable without a price or payment. */
+  free_sessions: z.boolean().optional(),
 });
 export type PublicTrainingDetail = z.infer<typeof PublicTrainingDetail>;
 export const PublicTrainingResponse = z.object({ training: PublicTrainingDetail });
