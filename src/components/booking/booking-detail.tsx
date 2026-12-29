@@ -66,12 +66,15 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
   const countdown = useCountdown(b.status === "PENDING_INSTRUCTOR" || b.status === "COUNTER_PROPOSED" ? b.expires_at : null);
   const action = useBookingAction(b.id);
   const join = joinState(b);
+  // Free sessions take no card, so their messages don't mention holds or charges.
+  const free = b.breakdown.total === 0;
+  const tf = (key: string) => (free ? `${key}Free` : key);
   const [change, setChange] = useState<"reschedule" | "cancel" | null>(null);
   const changeable = (b.status === "ACCEPTED" || b.status === "RESCHEDULE_REQUESTED") && join !== "ENDED" && join !== "OPEN";
   const respond = async (name: "accept-proposal" | "decline-proposal") => {
     try {
       await action.mutateAsync({ action: name });
-      toast.success(name === "accept-proposal" ? t("proposalAccepted") : t("proposalDeclined"));
+      toast.success(name === "accept-proposal" ? t("proposalAccepted") : t(tf("proposalDeclined")));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t("failed"));
     }
@@ -106,12 +109,12 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
       )}
       {b.status === "PENDING_INSTRUCTOR" && (
         <Banner tone="info" icon={<Clock aria-hidden="true" className="size-5 shrink-0 text-primary" />}>
-          {t("waiting", { name: b.instructor.name, countdown: countdown ?? "", when: b.expires_at ? formatSessionTime(b.expires_at, zone) : "" })}
+          {t(tf("waiting"), { name: b.instructor.name, countdown: countdown ?? "", when: b.expires_at ? formatSessionTime(b.expires_at, zone) : "" })}
         </Banner>
       )}
       {b.status === "EXPIRED" && (
         <Banner tone="neutral" action={<Button asChild variant="outline"><Link href={`/learn/book/${b.training.slug}?instructor=${b.instructor.id}`}>{t("bookAgain")}</Link></Button>}>
-          {t("expired", { name: b.instructor.name })}
+          {t(tf("expired"), { name: b.instructor.name })}
         </Banner>
       )}
       {b.status === "COUNTER_PROPOSED" && b.proposal && (
@@ -123,7 +126,7 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
             {formatInZone(b.proposal.start_utc, zone, "EEEE d MMMM")}, {formatTimeRange(b.proposal.start_utc, b.proposal.end_utc, zone)}
           </p>
           {b.proposal.note && <p className="mb-2 leading-relaxed">“{b.proposal.note}”</p>}
-          <p className="mb-4 text-sm">{t("proposalDeadline", { countdown: countdown ?? "" })}</p>
+          <p className="mb-4 text-sm">{t(tf("proposalDeadline"), { countdown: countdown ?? "" })}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void respond("accept-proposal")} loading={action.isPending && action.variables?.action === "accept-proposal"}>
               {t("acceptProposal")}
@@ -148,7 +151,7 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
       )}
       {b.status === "DECLINED" && (
         <Banner tone="neutral" action={<Button asChild variant="outline"><Link href={`/learn/book/${b.training.slug}`}>{t("bookAgain")}</Link></Button>}>
-          {t("declined")}
+          {t(tf("declined"))}
         </Banner>
       )}
       {b.status === "ACCEPTED" && b.meeting_url && (
@@ -168,7 +171,7 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
             </span>
           }
         >
-          {join === "OPEN" ? t("joinNow") : t("confirmed")}
+          {join === "OPEN" ? t("joinNow") : t(tf("confirmed"))}
         </Banner>
       )}
 
@@ -236,9 +239,11 @@ function Detail({ booking: b, zone }: { booking: Booking; zone: string }) {
             {t("price")}
           </h2>
           <BreakdownLines breakdown={b.breakdown} />
-          <p className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-            {t("card")} <StatusBadge status={b.payment_status} />
-          </p>
+          {!free && (
+            <p className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+              {t("card")} <StatusBadge status={b.payment_status} />
+            </p>
+          )}
         </section>
       </div>
 

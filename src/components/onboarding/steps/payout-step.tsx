@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, ExternalLink, Landmark } from "lucide-react";
+import { CircleCheck, Clock, ExternalLink, Landmark } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { FormError } from "@/components/auth/auth-card";
@@ -14,7 +14,44 @@ import type { StepProps } from "./types";
  * ONB-3 payout details via Stripe Connect (D8). Bank details are entered on Stripe's pages,
  * so EduBridge never stores them (PCI SAQ-A, NFR Privacy minimisation).
  */
-export function PayoutStep({ state, onDone, onBack }: StepProps) {
+/** Payouts only exist in the demo data; the live backend has no payout provider yet. */
+const PAYOUTS_READY = process.env.NEXT_PUBLIC_API_MOCKING === "on";
+
+export function PayoutStep(props: StepProps) {
+  return PAYOUTS_READY ? <StripePayout {...props} /> : <PayoutComingSoon {...props} />;
+}
+
+/** Live backend: say plainly that payouts come later, and let the applicant carry on. */
+function PayoutComingSoon({ onDone, onBack }: StepProps) {
+  const t = useTranslations("onboarding.payout");
+  const skip = usePayoutLink();
+  const [formError, setFormError] = useState<string | null>(null);
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setFormError(null);
+        try {
+          // Marks the step done so the application can be submitted.
+          await skip.mutateAsync();
+          onDone();
+        } catch (err) {
+          setFormError(applyApiError(err, () => {}));
+        }
+      }}
+      className="space-y-5"
+    >
+      <FormError message={formError} />
+      <p role="status" className="flex items-start gap-3 rounded-sm border border-border bg-info-soft px-4 py-3 leading-relaxed text-heading">
+        <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+        {t("comingSoon")}
+      </p>
+      <StepActions onBack={onBack} pending={skip.isPending} submitLabel={t("next")} />
+    </form>
+  );
+}
+
+function StripePayout({ state, onDone, onBack }: StepProps) {
   const t = useTranslations("onboarding.payout");
   const status = state.sections.payout?.status ?? "NOT_STARTED";
   const link = usePayoutLink();

@@ -409,7 +409,8 @@
       "opening": "Opening Stripe",
       "returned": "Welcome back. Your payout details are saved.",
       "next": "Continue",
-      "back": "Back"
+      "back": "Back",
+      "comingSoon": "Payouts are coming soon. Finish your application now, and we'll ask you to connect a payout account before your first paid session."
     },
     "availability": {
       "intro": "Set the times you usually teach each week. Learners see these converted to their own time zone, and you'll confirm each request before it's booked.",
@@ -2129,7 +2130,13 @@
       "requestNewTime": "Request a new time",
       "cancelSession": "Cancel session",
       "cancelledByYou": "You cancelled this session. {amount} was refunded to your card.",
-      "cancelledByInstructor": "{name} cancelled this session. {amount} was refunded to your card."
+      "cancelledByInstructor": "{name} cancelled this session. {amount} was refunded to your card.",
+      "waitingFree": "Waiting for {name} to accept. They have {countdown} left to answer (until {when}).",
+      "expiredFree": "{name} didn't answer in time, so the request expired. You can request another time.",
+      "confirmedFree": "Confirmed. The join button appears here 15 minutes before the start. The session is recorded and only you and your instructor can watch it.",
+      "proposalDeadlineFree": "Answer within {countdown}, or the request closes.",
+      "proposalDeclinedFree": "Request closed.",
+      "declinedFree": "The instructor couldn't take this session. You can request another time or choose a different instructor."
     },
     "calendar": {
       "add": "Add to calendar",
