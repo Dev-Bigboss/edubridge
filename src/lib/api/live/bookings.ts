@@ -3,12 +3,12 @@ import type { PaymentStatus } from "@/lib/domain/enums";
 
 /**
  * One-on-one bookings on the live backend (/one-on-one/...), shaped as it returned them on
- * 28 Dec 2026. Amounts on bookings and payments are minor units (frozenAmount 11000 = $110.00).
+ * 28 Dec 2026 (PENDING_PAYMENT added 1 Jan 2027: created but not yet paid, hidden from instructors). Amounts on bookings and payments are minor units (frozenAmount 11000 = $110.00).
  * It has no timeline, cancellation policy or reschedule, and only ids for people, so names come
  * from the training's instructor list and the signed-in user.
  */
 
-export type BackendBookingStatus = "PENDING_INSTRUCTOR" | "RESCHEDULE_PROPOSED" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+export type BackendBookingStatus = "PENDING_PAYMENT" | "PENDING_INSTRUCTOR" | "RESCHEDULE_PROPOSED" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
 
 export type BackendBooking = {
   id: string;
@@ -41,6 +41,7 @@ export type BackendSlots = {
 };
 
 const STATUS: Record<BackendBookingStatus, Booking["status"]> = {
+  PENDING_PAYMENT: "DRAFT",
   PENDING_INSTRUCTOR: "PENDING_INSTRUCTOR",
   RESCHEDULE_PROPOSED: "COUNTER_PROPOSED",
   ACCEPTED: "ACCEPTED",
@@ -51,6 +52,7 @@ const STATUS: Record<BackendBookingStatus, Booking["status"]> = {
 
 /** Money held while waiting, taken on acceptance, released otherwise. */
 const PAYMENT: Record<BackendBookingStatus, PaymentStatus> = {
+  PENDING_PAYMENT: "PENDING",
   PENDING_INSTRUCTOR: "AUTHORISED",
   RESCHEDULE_PROPOSED: "AUTHORISED",
   ACCEPTED: "CAPTURED",
