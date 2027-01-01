@@ -1,4 +1,4 @@
-# EduBridge backend status (29 December 2026)
+# EduBridge backend status (updated 1 January 2027)
 
 API: https://edulms.waheedianho.com.ng/api/v1. Tested end to end with the seed data, using Stripe test mode.
 
@@ -14,16 +14,21 @@ API: https://edulms.waheedianho.com.ng/api/v1. Tested end to end with the seed d
 - Payments: learner list and detail, admin list, refunds
 - Admin: catalogue, trainings, users, instructor approvals, pricing rules, cohorts, bookings
 
+## Fixed (rechecked 1 January 2027)
+
+- Verify no longer breaks paid booking holds; the instructor's accept works after it.
+- The Stripe webhook now marks payments as paid.
+- New bookings start as `PENDING_PAYMENT` and instructors only see them after payment. The app now handles this status.
+- Join links now use `meet.edulms.app`.
+- The catalogue loads quickly (it once hung for minutes).
+
 ## Bugs to fix
 
-1. `POST /payments/{reference}/verify` marks paid booking holds as "failed", and a failed hold can't be captured. The app skips verify for bookings for now.
-2. The Stripe webhook doesn't update payments; they stay "pending".
-3. Instructors see booking requests before the learner has paid. Accepting one fails with "no payment_intent to capture".
-4. Starting a new checkout doesn't cancel the earlier unpaid one.
-5. Design Systems costs $300 in the catalogue, but checkout charges $120.
-6. Seeded images, join links and profile photos point to `*.example` and `localhost` addresses that don't load.
-7. "1:1 Business Strategy & Case Interview Prep" has no price.
-8. Instructors can be approved from DRAFT, without submitting an application.
+1. Old unpaid test payments are still "pending". Not rechecked: whether starting a new checkout now cancels the earlier unpaid one.
+2. Design Systems still costs $300 in the catalogue, but the cohort checkout charges $120.
+3. Seeded thumbnails still use `cdn.edulms.example` (20 of 20), and profile photos still point to `localhost`.
+4. "1:1 Business Strategy & Case Interview Prep" still has no price.
+5. Not rechecked: instructors can be approved from DRAFT, without submitting an application.
 
 ## Changes needed
 

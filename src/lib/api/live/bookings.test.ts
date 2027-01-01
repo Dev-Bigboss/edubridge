@@ -40,6 +40,11 @@ describe("live bookings", () => {
     });
   });
 
+  it("shows a booking that isn't paid yet as confirming the card (1 Jan 2027)", () => {
+    const b = Booking.parse(toBooking({ ...live, status: "PENDING_PAYMENT" }, { ...people, paymentStatus: null }));
+    expect(b).toMatchObject({ status: "DRAFT", payment_status: "PENDING" });
+  });
+
   it("shows an instructor's alternative time and the join link once accepted", () => {
     const proposed = Booking.parse(
       toBooking({ ...live, status: "RESCHEDULE_PROPOSED", proposedStartUtc: "2027-01-05T10:00:00.000Z", proposedEndUtc: "2027-01-05T11:00:00.000Z", respondedAt: "2026-12-29T08:00:00.000Z", instructorResponseNote: "Tuesday works better" }, people),
